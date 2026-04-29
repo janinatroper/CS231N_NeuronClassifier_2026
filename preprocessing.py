@@ -1,0 +1,90 @@
+import numpy as np
+import pandas as pd
+from sklearn.decomposition import PCA
+import os
+
+def parse_swc(file_path):
+    """
+    Parses an SWC file safely and incredibly fast using the Pandas C-engine.
+    """
+    try:
+        # Standard SWC column format: id, type, x, y, z, radius, parent
+        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
+        if len(df.columns) >= 7:
+            # Extract just X (2), Y (3), Z (4) columns
+            return df.iloc[:, 2:5].values.astype(np.float32)
+    except Exception:
+        pass
+    return np.array([])
+
+def center_and_align(coords):
+    """
+    Centers coords to origin and PCA aligns them.
+    """
+    if len(coords) < 3:
+        return coords 
+        
+    # Center
+    centroid = np.mean(coords, axis=0)
+    centered = coords - centroid
+    
+    # PCA align
+    pca = PCA(n_components=3)
+    aligned = pca.fit_transform(centered)
+    
+    return aligned
+
+GLOBAL_SPAN = 12000.0 # Approximate global anatomical span limit
+
+def voxelize(coords, grid_size=64):
+    """
+    Converts 3D coordinates into a binary grid of shape (grid_size, grid_size, grid_size).
+    """
+    voxel_grid = np.zeros((grid_size, grid_size, grid_size), dtype=np.float32)
+    
+    if len(coords) == 0:
+        return voxel_grid
+        
+    # Global Scale Normalization to mathematically preserve actual neuron size ratios
+    coords = coords - np.mean(coords, axis=0) # Safety receneter
+    coords = coords / GLOBAL_SPAN
+    coords = np.clip(coords, -1.0, 1.0)
+    
+    # Map the [-1.0, 1.0] mathematical space safely into [0, grid_size - 1.001] integer bounds
+    norm_coords = (coords + 1.0) / 2.0 * (grid_size - 1.001)
+    indices = np.floor(norm_coords).astype(int)
+    
+    voxel_grid[indices[:, 0], indices[:, 1], indices[:, 2]] = 1.0
+    
+    return voxel_grid
+
+def preprocess_neuron(swc_path, grid_size=64):
+    cache_path = swc_path.replace('.swc', f'_voxels_{grid_size}.npy')
+    
+    # 1. Huge speedup: Return pre-cached voxels if already computed
+    if os.path.exists(cache_path):
+        try:
+            return np.load(cache_path)
+        except Exception:
+            pass # Rerun cleanly if file corrupted
+            
+    coords = parse_swc(swc_path)
+    aligned_coords = center_and_align(coords)
+    voxels = voxelize(aligned_coords, grid_size=grid_size)
+    
+    # 2. Save computed grid purely locally to drastically speed up future epochs
+    try:
+        np.save(cache_path, voxels)
+    except Exception:
+        pass
+        
+    return voxels
+
+if __name__ == "__main__":
+    import glob
+    test_files = glob.glob('swc_data/*.swc')
+    if test_files:
+        print(f"Testing on {test_files[0]}")
+        voxels = preprocess_neuron(test_files[0])
+        print(f"Voxel shape: {voxels.shape}")
+        print(f"Non-zero voxels: {np.sum(voxels)}")
