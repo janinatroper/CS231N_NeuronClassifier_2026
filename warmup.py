@@ -12,7 +12,10 @@ from preprocessing import preprocess_neuron
 
 def process_single_file(path):
     # Instantantly skip if the file is already cached!
-    cache_path = path.replace('.swc', '_voxels_64.npy')
+    cache_dir = "voxel_cache"
+    basename = os.path.basename(path)
+    cache_filename = basename.replace('.swc', '_voxels_64.npy')
+    cache_path = os.path.join(cache_dir, cache_filename)
     if os.path.exists(cache_path):
         return True
         

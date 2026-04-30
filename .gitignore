@@ -1,5 +1,6 @@
 # Data directories and archives
 swc_data/
+voxel_cache/
 *.zip
 *.tar
 *.tar.gz

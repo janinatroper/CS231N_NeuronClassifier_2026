@@ -58,8 +58,11 @@ def voxelize(coords, grid_size=64):
     
     return voxel_grid
 
-def preprocess_neuron(swc_path, grid_size=64):
-    cache_path = swc_path.replace('.swc', f'_voxels_{grid_size}.npy')
+def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache"):
+    os.makedirs(cache_dir, exist_ok=True)
+    basename = os.path.basename(swc_path)
+    cache_filename = basename.replace('.swc', f'_voxels_{grid_size}.npy')
+    cache_path = os.path.join(cache_dir, cache_filename)
     
     # 1. Huge speedup: Return pre-cached voxels if already computed
     if os.path.exists(cache_path):
