@@ -60,6 +60,7 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
             output = model(data)
             loss = criterion(output, target)
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
             
             running_loss += loss.item()
@@ -102,7 +103,9 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
             }, checkpoint_path)
             print(f"[*] New best F1 score ({best_f1:.4f})! All arrays uniquely saved to '{checkpoint_path}'")
             
-    print("\n[V] Full training cycle complete. Evaluating on Test Set...")
+    print("\n[V] Full training cycle complete. Loading best checkpoint for test evaluation...")
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    model.load_state_dict(checkpoint['model_state'])
     model.eval()
     test_preds, test_targets = [], []
     with torch.no_grad():
@@ -118,4 +121,4 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
     print(f"\nFinal Test F1: {test_f1:.4f} | Final Test Bal Acc: {test_bal_acc:.4f}")
     
 if __name__ == "__main__":
-    train_model(epochs=10, batch_size=16)
+    train_model(epochs=20, batch_size=16)

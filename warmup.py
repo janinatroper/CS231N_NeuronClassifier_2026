@@ -1,6 +1,5 @@
 import os
 import time
-from glob import glob
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import warnings
 from tqdm import tqdm
@@ -28,7 +27,7 @@ def process_single_file(path):
         return False
 
 if __name__ == "__main__":
-    swc_files = glob('swc_data/*.swc')
+    swc_files = [os.path.join('swc_data', f) for f in os.listdir('swc_data') if f.endswith('.swc')]
     print(f"Warming up cache for {len(swc_files)} neurons using Multi-Core Processing...")
     
     start_time = time.time()

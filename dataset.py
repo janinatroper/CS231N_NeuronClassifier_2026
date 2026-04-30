@@ -33,12 +33,6 @@ class NeuronDataset(Dataset):
             voxels = preprocess_neuron(swc_path, grid_size=self.grid_size)
             
             if self.augment:
-                # Basic 3D rotations by swapping axes
-                axes = [0, 1, 2]
-                np.random.shuffle(axes)
-                voxels = np.transpose(voxels, axes)
-                
-                # Simple flips
                 for axis in range(3):
                     if np.random.rand() > 0.5:
                         voxels = np.flip(voxels, axis=axis).copy()
@@ -57,8 +51,7 @@ def prepare_data(csv_path="filtered_visual_neuron_types.csv", batch_size=8, swc_
     df['type'] = df['type'].astype(str).str.strip()
     
     print("Checking for existing SWC files...")
-    import glob
-    existing_files = set([os.path.basename(f).replace('.swc', '') for f in glob.glob(os.path.join(swc_dir, '*.swc'))])
+    existing_files = set(f.replace('.swc', '') for f in os.listdir(swc_dir) if f.endswith('.swc'))
     df['root_id_str'] = df['root_id'].astype(str)
     
     original_len = len(df)
@@ -102,9 +95,9 @@ def prepare_data(csv_path="filtered_visual_neuron_types.csv", batch_size=8, swc_
     val_dataset = NeuronDataset(val_df, swc_dir=swc_dir, augment=False)
     test_dataset = NeuronDataset(test_df, swc_dir=swc_dir, augment=False)
     
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=8)
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=8)
-    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=8)
+    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2)
+    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
+    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
     
     return train_loader, val_loader, test_loader, weights_tensor, len(unique_labels)
 

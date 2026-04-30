@@ -24,21 +24,24 @@ class Neuron3DCNN(nn.Module):
         self.stride4 = nn.Conv3d(128, 128, kernel_size=3, stride=2, padding=1)
         
         self.gap = nn.AdaptiveAvgPool3d(1)
-        
-        # 128 channels outputted from GAP 
+
         self.drop1 = nn.Dropout(0.5)
-        self.fc1 = nn.Linear(128, num_classes)
-        
+        self.fc1 = nn.Linear(128, 256)
+        self.drop2 = nn.Dropout(0.3)
+        self.fc2 = nn.Linear(256, num_classes)
+
     def forward(self, x):
         x = self.stride1(F.relu(self.bn1(self.conv1(x))))
         x = self.stride2(F.relu(self.bn2(self.conv2(x))))
         x = self.stride3(F.relu(self.bn3(self.conv3(x))))
         x = self.stride4(F.relu(self.bn4(self.conv4(x))))
-        
+
         x = self.gap(x)
-        x = x.view(x.size(0), -1) # Flatten adaptive 1x1x1 output
+        x = x.view(x.size(0), -1)
         x = self.drop1(x)
-        x = self.fc1(x)
+        x = F.relu(self.fc1(x))
+        x = self.drop2(x)
+        x = self.fc2(x)
         return x
 
 if __name__ == "__main__":
