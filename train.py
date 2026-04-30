@@ -9,7 +9,7 @@ import os
 from dataset import prepare_data
 from model import Neuron3DCNN
 
-def train_model(epochs=10, batch_size=16, lr=0.0003):
+def train_model(epochs=10, batch_size=128, lr=0.0003):
     # Auto-detect Apple Silicon MPS or fallback to CPU
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if not torch.cuda.is_available() and torch.backends.mps.is_available():

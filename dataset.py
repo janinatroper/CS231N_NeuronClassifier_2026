@@ -102,9 +102,9 @@ def prepare_data(csv_path="filtered_visual_neuron_types.csv", batch_size=8, swc_
     val_dataset = NeuronDataset(val_df, swc_dir=swc_dir, augment=False)
     test_dataset = NeuronDataset(test_df, swc_dir=swc_dir, augment=False)
     
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2)
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
-    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
+    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=8)
+    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=8)
+    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=8)
     
     return train_loader, val_loader, test_loader, weights_tensor, len(unique_labels)
 
