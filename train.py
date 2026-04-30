@@ -25,9 +25,9 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
     model = Neuron3DCNN(num_classes=num_classes).to(device)
     
     # We pass the clamped frequency mapping directly into the loss function 
-    criterion = nn.CrossEntropyLoss(weight=class_weights)
+    criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.1)
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-    scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='max', patience=2, factor=0.5)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
     
     # Auto-resume from previous crash safely!
     checkpoint_path = 'best_neuron_3d_cnn.pth'
@@ -89,7 +89,7 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
         
         print(f"Epoch {epoch} - Average Val Loss: {val_loss/len(val_loader):.4f} | F1: {val_f1:.4f} | Balanced Acc: {val_bal_acc:.4f}")
         
-        scheduler.step(val_f1)
+        scheduler.step()
         
         # Checkpoint the best model with all execution states
         if val_f1 > best_f1:

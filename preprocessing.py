@@ -11,8 +11,8 @@ def parse_swc(file_path):
         # Standard SWC column format: id, type, x, y, z, radius, parent
         df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
         if len(df.columns) >= 7:
-            # Extract just X (2), Y (3), Z (4) columns
-            return df.iloc[:, 2:5].values.astype(np.float32)
+            # Extract X (2), Y (3), Z (4), radius (5) columns
+            return df.iloc[:, 2:6].values.astype(np.float32)
     except Exception:
         pass
     return np.array([])
@@ -20,42 +20,48 @@ def parse_swc(file_path):
 def center_and_align(coords):
     """
     Centers coords to origin and PCA aligns them.
+    coords: Nx4 array (x, y, z, radius)
     """
     if len(coords) < 3:
-        return coords 
-        
-    # Center
-    centroid = np.mean(coords, axis=0)
-    centered = coords - centroid
-    
-    # PCA align
+        return coords
+
+    xyz = coords[:, :3]
+    radii = coords[:, 3:4]
+
+    centroid = np.mean(xyz, axis=0)
+    centered = xyz - centroid
+
     pca = PCA(n_components=3)
     aligned = pca.fit_transform(centered)
-    
-    return aligned
+
+    return np.concatenate([aligned, radii], axis=1)
 
 GLOBAL_SPAN = 12000.0 # Approximate global anatomical span limit
 
 def voxelize(coords, grid_size=64):
     """
-    Converts 3D coordinates into a binary grid of shape (grid_size, grid_size, grid_size).
+    Converts 3D coordinates into a radius-weighted grid of shape (grid_size, grid_size, grid_size).
+    coords: Nx4 array (x, y, z, radius)
     """
     voxel_grid = np.zeros((grid_size, grid_size, grid_size), dtype=np.float32)
-    
+
     if len(coords) == 0:
         return voxel_grid
-        
-    # Global Scale Normalization to mathematically preserve actual neuron size ratios
-    coords = coords - np.mean(coords, axis=0) # Safety receneter
-    coords = coords / GLOBAL_SPAN
-    coords = np.clip(coords, -1.0, 1.0)
-    
-    # Map the [-1.0, 1.0] mathematical space safely into [0, grid_size - 1.001] integer bounds
-    norm_coords = (coords + 1.0) / 2.0 * (grid_size - 1.001)
+
+    xyz = coords[:, :3]
+    radii = coords[:, 3]
+
+    xyz = xyz - np.mean(xyz, axis=0)
+    xyz = xyz / GLOBAL_SPAN
+    xyz = np.clip(xyz, -1.0, 1.0)
+
+    norm_coords = (xyz + 1.0) / 2.0 * (grid_size - 1.001)
     indices = np.floor(norm_coords).astype(int)
-    
-    voxel_grid[indices[:, 0], indices[:, 1], indices[:, 2]] = 1.0
-    
+
+    # Store normalized radius instead of binary 1.0
+    norm_radii = np.log1p(radii) / np.log1p(radii.max() + 1e-6)
+    np.maximum.at(voxel_grid, (indices[:, 0], indices[:, 1], indices[:, 2]), norm_radii)
+
     return voxel_grid
 
 def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache"):
