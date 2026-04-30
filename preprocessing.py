@@ -12,7 +12,7 @@ def parse_swc(file_path):
         df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
         if len(df.columns) >= 7:
             # Extract X (2), Y (3), Z (4), radius (5) columns
-            return df.iloc[:, 2:6].values.astype(np.float32)
+            return df.iloc[:, 2:5].values.astype(np.float32)
     except Exception:
         pass
     return np.array([])
