@@ -6,6 +6,8 @@ import numpy as np
 from tqdm import tqdm
 import os
 
+import json
+
 from dataset import prepare_data
 from model import Neuron3DCNN
 
@@ -31,9 +33,15 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
     
     # Auto-resume from previous crash safely!
     checkpoint_path = 'best_neuron_3d_cnn.pth'
+    log_path = 'training_log.json'
     best_f1 = 0.0
     start_epoch = 1
+    history = []
     
+    if os.path.exists(log_path):
+        with open(log_path) as f:
+            history = json.load(f)
+
     if os.path.exists(checkpoint_path):
         print(f"[*] Found existing checkpoint! Resuming training state from {checkpoint_path}...")
         checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
@@ -45,7 +53,7 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
             start_epoch = checkpoint.get('epoch', 0) + 1
             print(f"[*] Successfully restored Optimizer arrays! Resuming from Epoch {start_epoch} with F1: {best_f1:.4f}")
         else:
-            model.load_state_dict(checkpoint) # backwards compat logic
+            model.load_state_dict(checkpoint)
     
     print("Beginning full dataset training run on Apple Silicon MPS...")
     
@@ -88,7 +96,19 @@ def train_model(epochs=10, batch_size=128, lr=0.0003):
         val_bal_acc = balanced_accuracy_score(val_targets, val_preds)
         
         print(f"Epoch {epoch} - Average Val Loss: {val_loss/len(val_loader):.4f} | F1: {val_f1:.4f} | Balanced Acc: {val_bal_acc:.4f}")
-        
+
+        current_lr = scheduler.get_last_lr()[0]
+        history.append({
+            'epoch': epoch,
+            'train_loss': running_loss / len(train_loader),
+            'val_loss': val_loss / len(val_loader),
+            'val_f1': val_f1,
+            'val_bal_acc': val_bal_acc,
+            'lr': current_lr
+        })
+        with open(log_path, 'w') as f:
+            json.dump(history, f, indent=2)
+
         scheduler.step()
         
         # Checkpoint the best model with all execution states
