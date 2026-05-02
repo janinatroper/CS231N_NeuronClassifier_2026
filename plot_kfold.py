@@ -9,6 +9,11 @@ log_path = sys.argv[1] if len(sys.argv) > 1 else 'kfold_results.json'
 with open(log_path) as f:
     data = json.load(f)
 
+import os
+out_dir = os.path.dirname(os.path.abspath(log_path))
+def out(name):
+    return os.path.join(out_dir, name)
+
 folds = data['folds']
 k = len(folds)
 test_metrics = data['test_metrics']
@@ -51,8 +56,8 @@ for i, fold in enumerate(folds):
     ax[2].grid(True, alpha=0.3)
 
 plt.tight_layout()
-plt.savefig('kfold_per_fold_curves.png', dpi=150, bbox_inches='tight')
-print("Saved: kfold_per_fold_curves.png")
+plt.savefig(out('kfold_per_fold_curves.png'), dpi=150, bbox_inches='tight')
+print(f"Saved: {out('kfold_per_fold_curves.png')}")
 plt.close()
 
 # ── 2. Overlapping curves across folds ────────────────────────────────────────
@@ -93,8 +98,8 @@ axes[2].legend()
 axes[2].grid(True, alpha=0.3)
 
 plt.tight_layout()
-plt.savefig('kfold_overlaid_curves.png', dpi=150, bbox_inches='tight')
-print("Saved: kfold_overlaid_curves.png")
+plt.savefig(out('kfold_overlaid_curves.png'), dpi=150, bbox_inches='tight')
+print(f"Saved: {out('kfold_overlaid_curves.png')}")
 plt.close()
 
 # ── 3. Cross-fold summary bar chart ───────────────────────────────────────────
@@ -122,8 +127,8 @@ for bar, mean, std in zip(bars, means, stds):
             f'{mean:.3f}', ha='center', va='bottom', fontsize=9)
 ax.grid(True, alpha=0.2, axis='y')
 plt.tight_layout()
-plt.savefig('kfold_summary_bar.png', dpi=150, bbox_inches='tight')
-print("Saved: kfold_summary_bar.png")
+plt.savefig(out('kfold_summary_bar.png'), dpi=150, bbox_inches='tight')
+print(f"Saved: {out('kfold_summary_bar.png')}")
 plt.close()
 
 # ── 4. Per-class F1 bar chart ─────────────────────────────────────────────────
@@ -156,8 +161,8 @@ ax.legend()
 ax.set_xlim(0, 1.05)
 ax.grid(True, alpha=0.2, axis='x')
 plt.tight_layout()
-plt.savefig('kfold_per_class_metrics.png', dpi=150, bbox_inches='tight')
-print("Saved: kfold_per_class_metrics.png")
+plt.savefig(out('kfold_per_class_metrics.png'), dpi=150, bbox_inches='tight')
+print(f"Saved: {out('kfold_per_class_metrics.png')}")
 plt.close()
 
 # ── 5. Confusion matrix ───────────────────────────────────────────────────────
@@ -175,13 +180,13 @@ ax.set_xlabel('Predicted')
 ax.set_ylabel('True')
 ax.set_title('Confusion Matrix — Test Set')
 plt.tight_layout()
-plt.savefig('kfold_confusion_matrix.png', dpi=150, bbox_inches='tight')
-print("Saved: kfold_confusion_matrix.png")
+plt.savefig(out('kfold_confusion_matrix.png'), dpi=150, bbox_inches='tight')
+print(f"Saved: {out('kfold_confusion_matrix.png')}")
 plt.close()
 
-print("\nAll plots saved. Files:")
-print("  kfold_per_fold_curves.png  — training curves for each fold")
-print("  kfold_overlaid_curves.png  — all folds overlaid")
-print("  kfold_summary_bar.png      — cross-fold metric summary")
+print(f"\nAll plots saved to: {out_dir}")
+print("  kfold_per_fold_curves.png   — training curves for each fold")
+print("  kfold_overlaid_curves.png   — all folds overlaid")
+print("  kfold_summary_bar.png       — cross-fold metric summary")
 print("  kfold_per_class_metrics.png — per-class precision/recall/F1")
 print("  kfold_confusion_matrix.png  — confusion matrix")
