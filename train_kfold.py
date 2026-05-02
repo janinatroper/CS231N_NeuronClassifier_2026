@@ -286,8 +286,7 @@ def run_kfold(k=5, epochs=20, batch_size=16):
                  'std':  float(np.std( [m[metric] for m in fold_metrics]))}
         for metric in ('accuracy', 'balanced_accuracy', 'macro_f1', 'weighted_f1', 'auc_roc')
     }
-    all_results['test_metrics'] = {k_: v for k_, v in test_metrics.items()
-                                   if k_ not in ('per_class',)}
+    all_results['test_metrics'] = test_metrics
 
     with open(LOG_JSON, 'w') as f:
         json.dump(all_results, f, indent=2)

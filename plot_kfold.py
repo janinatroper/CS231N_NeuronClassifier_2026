@@ -127,7 +127,10 @@ print("Saved: kfold_summary_bar.png")
 plt.close()
 
 # ── 4. Per-class F1 bar chart ─────────────────────────────────────────────────
-per_class = test_metrics['per_class']
+per_class = test_metrics.get('per_class')
+if per_class is None:
+    print("Skipping per-class and confusion matrix plots (re-run kfold to get updated JSON)")
+    sys.exit(0)
 classes = [c for c in per_class if c not in ('accuracy', 'macro avg', 'weighted avg')]
 class_f1 = [per_class[c]['f1-score'] for c in classes]
 class_prec = [per_class[c]['precision'] for c in classes]
