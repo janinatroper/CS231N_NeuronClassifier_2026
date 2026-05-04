@@ -41,6 +41,7 @@ _POS_SCALE = np.array([776297.0, 263620.0, 216947.0], dtype=np.float32)
 def extract_cell_body_position(file_path):
     """
     Returns normalized x,y,z of the root node (parent == -1) in anatomical space.
+    Reflects neurons from the right hemisphere to the left so both sides are comparable.
     Centered by empirical mean and scaled by empirical range → values in [-1, 1].
     """
     try:
@@ -49,6 +50,9 @@ def extract_cell_body_position(file_path):
             root = df[df.iloc[:, 6] == -1]
             if len(root) > 0:
                 xyz = root.iloc[0, 2:5].values.astype(np.float32)
+                # Reflect right hemisphere neurons to left hemisphere
+                if xyz[0] > _POS_MEAN[0]:
+                    xyz[0] = 2 * _POS_MEAN[0] - xyz[0]
                 return (xyz - _POS_MEAN) / _POS_SCALE
     except Exception:
         pass
