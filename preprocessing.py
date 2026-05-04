@@ -34,10 +34,14 @@ def center_and_align(coords):
 
 GLOBAL_SPAN = 12000.0 # Approximate global anatomical span limit
 
+# Empirical coordinate stats from 500-neuron sample of FlyWire medulla dataset
+_POS_MEAN = np.array([509976.0, 281960.0, 183671.0], dtype=np.float32)
+_POS_SCALE = np.array([776297.0, 263620.0, 216947.0], dtype=np.float32)
+
 def extract_cell_body_position(file_path):
     """
-    Returns normalized x,y,z of the root node (parent == -1) before centering.
-    Normalized by GLOBAL_SPAN so values are in roughly [-1, 1].
+    Returns normalized x,y,z of the root node (parent == -1) in anatomical space.
+    Centered by empirical mean and scaled by empirical range → values in [-1, 1].
     """
     try:
         df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
@@ -45,7 +49,7 @@ def extract_cell_body_position(file_path):
             root = df[df.iloc[:, 6] == -1]
             if len(root) > 0:
                 xyz = root.iloc[0, 2:5].values.astype(np.float32)
-                return xyz / GLOBAL_SPAN
+                return (xyz - _POS_MEAN) / _POS_SCALE
     except Exception:
         pass
     return np.zeros(3, dtype=np.float32)
