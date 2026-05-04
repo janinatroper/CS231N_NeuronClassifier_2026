@@ -11,8 +11,8 @@ def parse_swc(file_path):
         # Standard SWC column format: id, type, x, y, z, radius, parent
         df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
         if len(df.columns) >= 7:
-            # Extract X (2), Y (3), Z (4), radius (5) columns
-            return df.iloc[:, 2:6].values.astype(np.float32)
+            # Extract just X (2), Y (3), Z (4) columns
+            return df.iloc[:, 2:5].values.astype(np.float32)
     except Exception:
         pass
     return np.array([])
@@ -20,47 +20,53 @@ def parse_swc(file_path):
 def center_and_align(coords):
     """
     Centers coords to origin and PCA aligns them.
-    coords: Nx4 array (x, y, z, radius)
     """
     if len(coords) < 3:
         return coords
 
-    xyz = coords[:, :3]
-    radii = coords[:, 3:4]
-
-    centroid = np.mean(xyz, axis=0)
-    centered = xyz - centroid
+    centroid = np.mean(coords, axis=0)
+    centered = coords - centroid
 
     pca = PCA(n_components=3)
     aligned = pca.fit_transform(centered)
 
-    return np.concatenate([aligned, radii], axis=1)
+    return aligned
 
 GLOBAL_SPAN = 12000.0 # Approximate global anatomical span limit
 
+def extract_cell_body_position(file_path):
+    """
+    Returns normalized x,y,z of the root node (parent == -1) before centering.
+    Normalized by GLOBAL_SPAN so values are in roughly [-1, 1].
+    """
+    try:
+        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
+        if len(df.columns) >= 7:
+            root = df[df.iloc[:, 6] == -1]
+            if len(root) > 0:
+                xyz = root.iloc[0, 2:5].values.astype(np.float32)
+                return xyz / GLOBAL_SPAN
+    except Exception:
+        pass
+    return np.zeros(3, dtype=np.float32)
+
 def voxelize(coords, grid_size=64):
     """
-    Converts 3D coordinates into a radius-weighted grid of shape (grid_size, grid_size, grid_size).
-    coords: Nx4 array (x, y, z, radius)
+    Converts 3D coordinates into a binary grid of shape (grid_size, grid_size, grid_size).
     """
     voxel_grid = np.zeros((grid_size, grid_size, grid_size), dtype=np.float32)
 
     if len(coords) == 0:
         return voxel_grid
 
-    xyz = coords[:, :3]
-    radii = coords[:, 3]
+    coords = coords - np.mean(coords, axis=0)
+    coords = coords / GLOBAL_SPAN
+    coords = np.clip(coords, -1.0, 1.0)
 
-    xyz = xyz - np.mean(xyz, axis=0)
-    xyz = xyz / GLOBAL_SPAN
-    xyz = np.clip(xyz, -1.0, 1.0)
-
-    norm_coords = (xyz + 1.0) / 2.0 * (grid_size - 1.001)
+    norm_coords = (coords + 1.0) / 2.0 * (grid_size - 1.001)
     indices = np.floor(norm_coords).astype(int)
 
-    # Store normalized radius instead of binary 1.0
-    norm_radii = np.log1p(radii) / np.log1p(radii.max() + 1e-6)
-    np.maximum.at(voxel_grid, (indices[:, 0], indices[:, 1], indices[:, 2]), norm_radii)
+    voxel_grid[indices[:, 0], indices[:, 1], indices[:, 2]] = 1.0
 
     return voxel_grid
 

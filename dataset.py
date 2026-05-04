@@ -3,7 +3,7 @@ from torch.utils.data import Dataset, DataLoader
 import pandas as pd
 import os
 import numpy as np
-from preprocessing import preprocess_neuron
+from preprocessing import preprocess_neuron, extract_cell_body_position
 from sklearn.model_selection import train_test_split
 from collections import Counter
 
@@ -29,18 +29,21 @@ class NeuronDataset(Dataset):
             
             swc_path = os.path.join(self.swc_dir, f"{root_id}.swc")
             
-            # Preprocess on the fly 
+            # Preprocess on the fly
             voxels = preprocess_neuron(swc_path, grid_size=self.grid_size)
-            
+            position = extract_cell_body_position(swc_path)
+
             if self.augment:
                 for axis in range(3):
                     if np.random.rand() > 0.5:
                         voxels = np.flip(voxels, axis=axis).copy()
-            
-            tensor_data = torch.tensor(voxels).unsqueeze(0) # Output shape: (1, 64, 64, 64)
+                        position[axis] = -position[axis]  # flip position consistently
+
+            tensor_data = torch.tensor(voxels).unsqueeze(0)  # (1, 64, 64, 64)
+            tensor_pos = torch.tensor(position, dtype=torch.float32)  # (3,)
             tensor_label = torch.tensor(self.label_to_idx[label_str], dtype=torch.long)
-            
-            return tensor_data, tensor_label
+
+            return tensor_data, tensor_pos, tensor_label
         except Exception as e:
             print(f"[WARN] Skipping bad sample {idx}: {e}")
             # Safely skip to the next sample to prevent training on blank grids
