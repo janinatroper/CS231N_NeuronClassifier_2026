@@ -25,21 +25,19 @@ class Neuron3DCNN(nn.Module):
         
         self.gap = nn.AdaptiveAvgPool3d(1)
 
-        # 128 from CNN + 3 position coordinates = 131
         self.drop1 = nn.Dropout(0.5)
-        self.fc1 = nn.Linear(131, 256)
+        self.fc1 = nn.Linear(128, 256)
         self.drop2 = nn.Dropout(0.3)
         self.fc2 = nn.Linear(256, num_classes)
 
-    def forward(self, x, pos):
+    def forward(self, x):
         x = self.stride1(F.relu(self.bn1(self.conv1(x))))
         x = self.stride2(F.relu(self.bn2(self.conv2(x))))
         x = self.stride3(F.relu(self.bn3(self.conv3(x))))
         x = self.stride4(F.relu(self.bn4(self.conv4(x))))
 
         x = self.gap(x)
-        x = x.view(x.size(0), -1)       # (batch, 128)
-        x = torch.cat([x, pos], dim=1)  # (batch, 131)
+        x = x.view(x.size(0), -1)
         x = self.drop1(x)
         x = F.relu(self.fc1(x))
         x = self.drop2(x)

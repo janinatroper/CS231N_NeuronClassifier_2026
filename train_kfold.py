@@ -107,10 +107,10 @@ def train_one_fold(train_df, val_df, label_to_idx, device, epochs=20, batch_size
     for epoch in range(1, epochs + 1):
         model.train()
         running_loss = 0.0
-        for data, pos, target in tqdm(train_loader, desc=f"  Epoch {epoch} Train", leave=False):
-            data, pos, target = data.to(device), pos.to(device), target.to(device)
+        for data, target in tqdm(train_loader, desc=f"  Epoch {epoch} Train", leave=False):
+            data, target = data.to(device), target.to(device)
             optimizer.zero_grad()
-            output = model(data, pos)
+            output = model(data)
             loss = criterion(output, target)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
@@ -120,9 +120,9 @@ def train_one_fold(train_df, val_df, label_to_idx, device, epochs=20, batch_size
         model.eval()
         val_loss, val_preds, val_targets, val_probs = 0.0, [], [], []
         with torch.no_grad():
-            for data, pos, target in tqdm(val_loader, desc=f"  Epoch {epoch} Val", leave=False):
-                data, pos, target = data.to(device), pos.to(device), target.to(device)
-                output = model(data, pos)
+            for data, target in tqdm(val_loader, desc=f"  Epoch {epoch} Val", leave=False):
+                data, target = data.to(device), target.to(device)
+                output = model(data)
                 val_loss += criterion(output, target).item()
                 probs = torch.softmax(output, dim=1)
                 _, preds = torch.max(output, 1)
@@ -152,9 +152,9 @@ def train_one_fold(train_df, val_df, label_to_idx, device, epochs=20, batch_size
     model.eval()
     val_preds, val_targets, val_probs = [], [], []
     with torch.no_grad():
-        for data, pos, target in val_loader:
-            data, pos, target = data.to(device), pos.to(device), target.to(device)
-            output = model(data, pos)
+        for data, target in val_loader:
+            data, target = data.to(device), target.to(device)
+            output = model(data)
             probs = torch.softmax(output, dim=1)
             _, preds = torch.max(output, 1)
             val_preds.extend(preds.cpu().numpy())
@@ -261,9 +261,9 @@ def run_kfold(k=5, epochs=20, batch_size=16):
 
     test_preds, test_targets, test_probs = [], [], []
     with torch.no_grad():
-        for data, pos, target in tqdm(test_loader, desc="Test Evaluation"):
-            data, pos, target = data.to(device), pos.to(device), target.to(device)
-            output = best_model(data, pos)
+        for data, target in tqdm(test_loader, desc="Test Evaluation"):
+            data, target = data.to(device), target.to(device)
+            output = best_model(data)
             probs  = torch.softmax(output, dim=1)
             _, p   = torch.max(output, 1)
             test_preds.extend(p.cpu().numpy())
