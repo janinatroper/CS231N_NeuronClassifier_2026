@@ -35,8 +35,13 @@ def center_and_align(coords):
 GLOBAL_SPAN = 12000.0 # Approximate global anatomical span limit
 
 # Empirical coordinate stats from 500-neuron sample of FlyWire medulla dataset
+# Used by extract_cell_body_position (soma-based, legacy)
 _POS_MEAN = np.array([509976.0, 281960.0, 183671.0], dtype=np.float32)
 _POS_SCALE = np.array([776297.0, 263620.0, 216947.0], dtype=np.float32)
+
+# Empirical stats computed from full dataset terminal centroids (type-6 endpoints)
+_TERM_MEAN  = np.array([522735.0, 274228.9, 181898.0], dtype=np.float32)
+_TERM_SCALE = np.array([247153.3,  55761.6,  34815.0], dtype=np.float32)
 
 def extract_cell_body_position(file_path):
     """
@@ -57,6 +62,54 @@ def extract_cell_body_position(file_path):
     except Exception:
         pass
     return np.zeros(3, dtype=np.float32)
+
+def extract_terminal_position(file_path, cache_dir="voxel_cache"):
+    """
+    Returns normalized xyz centroid of type-6 (endpoint) nodes in anatomical space.
+    Falls back to soma if no type-6 nodes exist.
+    Reflects right hemisphere to left via midline before normalizing.
+    Result is cached to disk so SWC is only read once across all epochs.
+    """
+    os.makedirs(cache_dir, exist_ok=True)
+    basename = os.path.basename(file_path)
+    cache_path = os.path.join(cache_dir, basename.replace('.swc', '_termpos.npy'))
+
+    if os.path.exists(cache_path):
+        try:
+            return np.load(cache_path)
+        except Exception:
+            pass
+
+    result = np.zeros(3, dtype=np.float32)
+    try:
+        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
+        if len(df.columns) >= 7:
+            endpoints = df[df.iloc[:, 1] == 6]
+            if len(endpoints) > 0:
+                xyz = endpoints.iloc[:, 2:5].values.astype(np.float32)
+                centroid = np.mean(xyz, axis=0)
+            else:
+                # Fall back to soma (root node)
+                root = df[df.iloc[:, 6] == -1]
+                if len(root) > 0:
+                    centroid = root.iloc[0, 2:5].values.astype(np.float32)
+                else:
+                    centroid = np.zeros(3, dtype=np.float32)
+
+            # Reflect right hemisphere to left
+            if centroid[0] > _TERM_MEAN[0]:
+                centroid[0] = 2 * _TERM_MEAN[0] - centroid[0]
+
+            result = (centroid - _TERM_MEAN) / _TERM_SCALE
+    except Exception:
+        pass
+
+    try:
+        np.save(cache_path, result)
+    except Exception:
+        pass
+
+    return result
 
 def voxelize(coords, grid_size=64):
     """

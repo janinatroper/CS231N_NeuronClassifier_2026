@@ -3,7 +3,7 @@ from torch.utils.data import Dataset, DataLoader
 import pandas as pd
 import os
 import numpy as np
-from preprocessing import preprocess_neuron, extract_cell_body_position
+from preprocessing import preprocess_neuron, extract_terminal_position
 from sklearn.model_selection import train_test_split
 from collections import Counter
 
@@ -29,15 +29,8 @@ class NeuronDataset(Dataset):
             
             swc_path = os.path.join(self.swc_dir, f"{root_id}.swc")
             
-            # Preprocess on the fly
             voxels = preprocess_neuron(swc_path, grid_size=self.grid_size)
-            position = extract_cell_body_position(swc_path)
-
-            if self.augment:
-                for axis in range(3):
-                    if np.random.rand() > 0.5:
-                        voxels = np.flip(voxels, axis=axis).copy()
-                        position[axis] = -position[axis]  # flip position consistently
+            position = extract_terminal_position(swc_path)
 
             tensor_data = torch.tensor(voxels).unsqueeze(0)  # (1, 64, 64, 64)
             tensor_pos = torch.tensor(position, dtype=torch.float32)  # (3,)
@@ -94,7 +87,7 @@ def prepare_data(csv_path="filtered_visual_neuron_types.csv", batch_size=8, swc_
             
     weights_tensor = torch.tensor(weights, dtype=torch.float32)
 
-    train_dataset = NeuronDataset(train_df, swc_dir=swc_dir, augment=True)
+    train_dataset = NeuronDataset(train_df, swc_dir=swc_dir, augment=False)
     val_dataset = NeuronDataset(val_df, swc_dir=swc_dir, augment=False)
     test_dataset = NeuronDataset(test_df, swc_dir=swc_dir, augment=False)
     
