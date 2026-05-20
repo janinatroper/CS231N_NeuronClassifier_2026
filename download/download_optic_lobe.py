@@ -172,8 +172,13 @@ def main():
     # --- TEMPORARY: download just 1 SWC file to test the pipeline ---
     # Mi1 is a canonical, abundant medulla neuron — good sanity check.
     # Replace the body ID below if you want to test a different neuron.
-    print("[TEST MODE] Skipping type queries — downloading 1 hardcoded Mi1 neuron.")
-    rows = [("Mi1", 720575940609764647)]  # single Mi1 body ID
+    print("[TEST MODE] Fetching 1 Mi1 body ID from dataset...")
+    test_df = fetch_custom(
+        "MATCH (n:Neuron) WHERE n.type = 'Mi1' RETURN n.bodyId AS bodyId LIMIT 1",
+        client=client,
+    )
+    rows = [("Mi1", test_df["bodyId"].iloc[0])]
+    print(f"[TEST MODE] Using body ID {rows[0][1]}")
 
     # =========================
     # STEP 3: DOWNLOAD SWCs IN PARALLEL
