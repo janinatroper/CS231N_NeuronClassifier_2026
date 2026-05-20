@@ -130,14 +130,15 @@ def main():
     medulla_types = pd.read_csv(MEDULLA_TYPES_CSV)["type"].tolist()
     print(f"[step 1] {len(medulla_types)} medulla types in CSV")
 
-    counts_df = fetch_custom("""
+    types_literal = "[" + ", ".join(f'"{t}"' for t in medulla_types) + "]"
+    counts_df = fetch_custom(f"""
         MATCH (n:Neuron)
-        WHERE exists(n.type) AND n.type IN $types
+        WHERE exists(n.type) AND n.type IN {types_literal}
         WITH n.type AS type, count(n) AS num_neurons
         WHERE num_neurons >= 300
         RETURN type, num_neurons
         ORDER BY num_neurons DESC
-    """, dict(types=medulla_types), client=client)
+    """, client=client)
 
     types = counts_df["type"].tolist()
     print(f"[step 1] {len(types)} types have >= 300 neurons in neuPrint")
@@ -154,9 +155,9 @@ def main():
     # =========================
     print("[step 2] fetching all neurons for selected types...")
 
+    types_literal = "[" + ", ".join(f'"{t}"' for t in types) + "]"
     results = fetch_custom(
-        QUERY_ALL_FOR_TYPES,
-        dict(types=types),
+        QUERY_ALL_FOR_TYPES.replace("$types", types_literal),
         client=client,
     )
 
