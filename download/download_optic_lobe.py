@@ -31,11 +31,11 @@ from utils.utils import sanitize_neuron_type  # noqa: E402
 # CONFIG
 # =========================
 
-DATASET = "optic-lobe:v1.0.1"
+DATASET = "optic-lobe:v1.1"
 SERVER = "neuprint.janelia.org"
 
 WORKING_DIR = Path(
-    "/oak/stanford/groups/trc/data/Janina/MedullaClassifier/optic_lobe_v1_0_1"
+    "/oak/stanford/groups/trc/data/Janina/MedullaClassifier/optic_lobe_v1_1"
 )
 SKELETON_DIR = WORKING_DIR / "skeletons"
 MEDULLA_TYPES_CSV = REPO_ROOT / "medulla_neuron_list.csv"
