@@ -126,59 +126,46 @@ def main():
     # =========================
     # STEP 1: LOAD MEDULLA TYPES AND FILTER TO >= 300 IN NEUPRINT
     # =========================
-    # --- TEMPORARILY COMMENTED OUT for single-file test ---
-    # print("[step 1] loading medulla neuron types from medulla_neuron_list.csv...")
-    # medulla_types = pd.read_csv(MEDULLA_TYPES_CSV)["type"].tolist()
-    # print(f"[step 1] {len(medulla_types)} medulla types in CSV")
+    print("[step 1] loading medulla neuron types from medulla_neuron_list.csv...")
+    medulla_types = pd.read_csv(MEDULLA_TYPES_CSV)["type"].tolist()
+    print(f"[step 1] {len(medulla_types)} medulla types in CSV")
 
-    # # Check how many neurons each type has in neuPrint and keep only >= 300
-    # counts_df = fetch_custom("""
-    #     MATCH (n:Neuron)
-    #     WHERE exists(n.type) AND n.type IN $types
-    #     WITH n.type AS type, count(n) AS num_neurons
-    #     WHERE num_neurons >= 300
-    #     RETURN type, num_neurons
-    #     ORDER BY num_neurons DESC
-    # """, dict(types=medulla_types))
+    counts_df = fetch_custom("""
+        MATCH (n:Neuron)
+        WHERE exists(n.type) AND n.type IN $types
+        WITH n.type AS type, count(n) AS num_neurons
+        WHERE num_neurons >= 300
+        RETURN type, num_neurons
+        ORDER BY num_neurons DESC
+    """, dict(types=medulla_types), client=client)
 
-    # types = counts_df["type"].tolist()
-    # print(f"[step 1] {len(types)} types have >= 300 neurons in neuPrint")
-    # for _, row in counts_df.iterrows():
-    #     print(f"  {row['type']}: {row['num_neurons']}")
+    types = counts_df["type"].tolist()
+    print(f"[step 1] {len(types)} types have >= 300 neurons in neuPrint")
+    for _, row in counts_df.iterrows():
+        print(f"  {row['type']}: {row['num_neurons']}")
 
-    # if args.limit_types:
-    #     types = types[:args.limit_types]
+    if args.limit_types:
+        types = types[:args.limit_types]
 
-    # print(f"[step 1] downloading {len(types)} types")
+    print(f"[step 1] downloading {len(types)} types")
 
     # =========================
     # STEP 2: FETCH ALL NEURONS IN THOSE TYPES
     # =========================
-    # --- TEMPORARILY COMMENTED OUT for single-file test ---
-    # print("[step 2] fetching all neurons for selected types...")
+    print("[step 2] fetching all neurons for selected types...")
 
-    # results = fetch_custom(
-    #     QUERY_ALL_FOR_TYPES,
-    #     dict(types=types)
-    # )
-
-    # if args.limit_neurons:
-    #     results = results.head(args.limit_neurons)
-
-    # print(f"[step 2] total neurons to download: {len(results)}")
-
-    # rows = list(zip(results["type"].tolist(), results["bodyId"].tolist()))
-
-    # --- TEMPORARY: download just 1 SWC file to test the pipeline ---
-    # Mi1 is a canonical, abundant medulla neuron — good sanity check.
-    # Replace the body ID below if you want to test a different neuron.
-    print("[TEST MODE] Fetching 1 Mi1 body ID from dataset...")
-    test_df = fetch_custom(
-        "MATCH (n:Neuron) WHERE n.type = 'Mi1' RETURN n.bodyId AS bodyId LIMIT 1",
+    results = fetch_custom(
+        QUERY_ALL_FOR_TYPES,
+        dict(types=types),
         client=client,
     )
-    rows = [("Mi1", test_df["bodyId"].iloc[0])]
-    print(f"[TEST MODE] Using body ID {rows[0][1]}")
+
+    if args.limit_neurons:
+        results = results.head(args.limit_neurons)
+
+    print(f"[step 2] total neurons to download: {len(results)}")
+
+    rows = list(zip(results["type"].tolist(), results["bodyId"].tolist()))
 
     # =========================
     # STEP 3: DOWNLOAD SWCs IN PARALLEL
