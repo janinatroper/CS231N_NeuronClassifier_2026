@@ -28,3 +28,5 @@ venv/
 ._*
 .Spotlight-V100
 .Trashes
+token.txt
+.claude/
