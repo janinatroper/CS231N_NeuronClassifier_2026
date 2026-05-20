@@ -63,6 +63,13 @@ def _read_token() -> str:
     return p.read_text().strip() if p.exists() else ""
 
 
+def _make_client() -> Client:
+    # /api/dbmeta/datasets returns 500 on this server, so pre-populate the
+    # dataset cache to skip that validation call entirely.
+    Client.DATASETS_CACHE[f"https://{SERVER}"] = {DATASET: {}}
+    return Client(SERVER, dataset=DATASET, token=_read_token())
+
+
 # =========================
 # GLOBAL CLIENT (for multiprocessing)
 # =========================
@@ -72,7 +79,7 @@ _NEUPRINT_CLIENT = None
 
 def _init_worker():
     global _NEUPRINT_CLIENT
-    _NEUPRINT_CLIENT = Client(SERVER, dataset=DATASET, token=_read_token())
+    _NEUPRINT_CLIENT = _make_client()
 
 
 # =========================
@@ -114,7 +121,7 @@ def main():
     SKELETON_DIR.mkdir(parents=True, exist_ok=True)
     WORKING_DIR.mkdir(parents=True, exist_ok=True)
 
-    client = Client(SERVER, dataset=DATASET, token=_read_token())
+    client = _make_client()
 
     # =========================
     # STEP 1: LOAD MEDULLA TYPES AND FILTER TO >= 300 IN NEUPRINT
