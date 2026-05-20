@@ -3,7 +3,7 @@ from torch.utils.data import Dataset, DataLoader
 import pandas as pd
 import os
 import numpy as np
-from preprocessing import preprocess_neuron, extract_terminal_position
+from preprocessing import preprocess_neuron, extract_terminal_position, extract_soma_position
 from sklearn.model_selection import train_test_split
 from collections import Counter
 
@@ -26,20 +26,26 @@ class NeuronDataset(Dataset):
             row = self.df.iloc[idx]
             root_id = row['root_id']
             label_str = row['type']
-            
-            swc_path = os.path.join(self.swc_dir, f"{root_id}.swc")
-            
-            voxels = preprocess_neuron(swc_path, grid_size=self.grid_size)
-            position = extract_terminal_position(swc_path)
 
-            tensor_data = torch.tensor(voxels).unsqueeze(0)  # (1, 64, 64, 64)
-            tensor_pos = torch.tensor(position, dtype=torch.float32)  # (3,)
+            swc_path = os.path.join(self.swc_dir, f"{root_id}.swc")
+
+            voxels   = preprocess_neuron(swc_path, grid_size=self.grid_size)
+            soma     = extract_soma_position(swc_path,     flip_midline=True, dataset="flywire")
+            terminal = extract_terminal_position(swc_path, flip_midline=True, dataset="flywire")
+            position = np.concatenate([soma, terminal])  # (6,)
+
+            if self.augment:
+                for axis in range(3):
+                    if np.random.rand() > 0.5:
+                        voxels = np.flip(voxels, axis=axis).copy()
+
+            tensor_data  = torch.tensor(voxels).unsqueeze(0)          # (1, 64, 64, 64)
+            tensor_pos   = torch.tensor(position, dtype=torch.float32) # (6,)
             tensor_label = torch.tensor(self.label_to_idx[label_str], dtype=torch.long)
 
             return tensor_data, tensor_pos, tensor_label
         except Exception as e:
             print(f"[WARN] Skipping bad sample {idx}: {e}")
-            # Safely skip to the next sample to prevent training on blank grids
             return self.__getitem__((idx + 1) % len(self))
 
 def prepare_data(csv_path="filtered_visual_neuron_types.csv", batch_size=8, swc_dir="swc_data"):
@@ -87,9 +93,9 @@ def prepare_data(csv_path="filtered_visual_neuron_types.csv", batch_size=8, swc_
             
     weights_tensor = torch.tensor(weights, dtype=torch.float32)
 
-    train_dataset = NeuronDataset(train_df, swc_dir=swc_dir, augment=False)
-    val_dataset = NeuronDataset(val_df, swc_dir=swc_dir, augment=False)
-    test_dataset = NeuronDataset(test_df, swc_dir=swc_dir, augment=False)
+    train_dataset = NeuronDataset(train_df, swc_dir=swc_dir, augment=True)
+    val_dataset   = NeuronDataset(val_df,   swc_dir=swc_dir, augment=False)
+    test_dataset  = NeuronDataset(test_df,  swc_dir=swc_dir, augment=False)
     
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2)
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=2)

@@ -32,53 +32,88 @@ def center_and_align(coords):
 
     return aligned
 
-GLOBAL_SPAN = 12000.0 # Approximate global anatomical span limit
+GLOBAL_SPAN = 12000.0  # Approximate global anatomical span (FlyWire units)
 
-# Empirical coordinate stats from 500-neuron sample of FlyWire medulla dataset
-# Used by extract_cell_body_position (soma-based, legacy)
-_POS_MEAN = np.array([509976.0, 281960.0, 183671.0], dtype=np.float32)
-_POS_SCALE = np.array([776297.0, 263620.0, 216947.0], dtype=np.float32)
+# ── FlyWire medulla stats (empirical, 500-neuron sample) ──────────────────────
+_FLYWIRE_POS_MEAN   = np.array([509976.0, 281960.0, 183671.0], dtype=np.float32)
+_FLYWIRE_POS_SCALE  = np.array([776297.0, 263620.0, 216947.0], dtype=np.float32)
+_FLYWIRE_TERM_MEAN  = np.array([522735.0, 274228.9, 181898.0], dtype=np.float32)
+_FLYWIRE_TERM_SCALE = np.array([247153.3,  55761.6,  34815.0], dtype=np.float32)
 
-# Empirical stats computed from full dataset terminal centroids (type-6 endpoints)
-_TERM_MEAN  = np.array([522735.0, 274228.9, 181898.0], dtype=np.float32)
-_TERM_SCALE = np.array([247153.3,  55761.6,  34815.0], dtype=np.float32)
+# ── optic-lobe:v1.1 stats ─────────────────────────────────────────────────────
+# TODO: run compute_pos_stats.py on optic_lobe_v1_1/skeletons and paste output here
+_OPTIC_TERM_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # placeholder
+_OPTIC_TERM_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # placeholder
+_OPTIC_SOMA_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # placeholder
+_OPTIC_SOMA_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # placeholder
 
-def extract_cell_body_position(file_path):
+
+def extract_soma_position(file_path, cache_dir="voxel_cache",
+                          flip_midline=True, dataset="flywire"):
     """
-    Returns normalized x,y,z of the root node (parent == -1) in anatomical space.
-    Reflects neurons from the right hemisphere to the left so both sides are comparable.
-    Centered by empirical mean and scaled by empirical range → values in [-1, 1].
-    """
-    try:
-        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
-        if len(df.columns) >= 7:
-            root = df[df.iloc[:, 6] == -1]
-            if len(root) > 0:
-                xyz = root.iloc[0, 2:5].values.astype(np.float32)
-                # Reflect right hemisphere neurons to left hemisphere
-                if xyz[0] > _POS_MEAN[0]:
-                    xyz[0] = 2 * _POS_MEAN[0] - xyz[0]
-                return (xyz - _POS_MEAN) / _POS_SCALE
-    except Exception:
-        pass
-    return np.zeros(3, dtype=np.float32)
+    Returns normalized xyz of the root node (parent == -1) in anatomical space.
 
-def extract_terminal_position(file_path, cache_dir="voxel_cache"):
-    """
-    Returns normalized xyz centroid of type-6 (endpoint) nodes in anatomical space.
-    Falls back to soma if no type-6 nodes exist.
-    Reflects right hemisphere to left via midline before normalizing.
-    Result is cached to disk so SWC is only read once across all epochs.
+    flip_midline: set False for single-hemisphere datasets (e.g. optic-lobe:v1.1)
+    dataset:      "flywire" or "optic_lobe"
     """
     os.makedirs(cache_dir, exist_ok=True)
     basename = os.path.basename(file_path)
-    cache_path = os.path.join(cache_dir, basename.replace('.swc', '_termpos.npy'))
+    suffix = f"_soma_{dataset}{'_noflip' if not flip_midline else ''}.npy"
+    cache_path = os.path.join(cache_dir, basename.replace('.swc', suffix))
 
     if os.path.exists(cache_path):
         try:
             return np.load(cache_path)
         except Exception:
             pass
+
+    pos_mean  = _OPTIC_SOMA_MEAN  if dataset == "optic_lobe" else _FLYWIRE_POS_MEAN
+    pos_scale = _OPTIC_SOMA_SCALE if dataset == "optic_lobe" else _FLYWIRE_POS_SCALE
+
+    result = np.zeros(3, dtype=np.float32)
+    try:
+        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
+        if len(df.columns) >= 7:
+            root = df[df.iloc[:, 6] == -1]
+            if len(root) > 0:
+                xyz = root.iloc[0, 2:5].values.astype(np.float32)
+                if flip_midline and xyz[0] > pos_mean[0]:
+                    xyz[0] = 2 * pos_mean[0] - xyz[0]
+                result = (xyz - pos_mean) / pos_scale
+    except Exception:
+        pass
+
+    try:
+        np.save(cache_path, result)
+    except Exception:
+        pass
+
+    return result
+
+
+def extract_terminal_position(file_path, cache_dir="voxel_cache",
+                               flip_midline=True, dataset="flywire"):
+    """
+    Returns normalized xyz centroid of type-6 (endpoint) nodes in anatomical space.
+    Falls back to soma if no type-6 nodes exist.
+
+    flip_midline: set False when all neurons are from one hemisphere
+                  (e.g. optic-lobe:v1.1 is right optic lobe only)
+    dataset:      "flywire" or "optic_lobe" — selects which stats to normalize with
+    """
+    os.makedirs(cache_dir, exist_ok=True)
+    basename = os.path.basename(file_path)
+    suffix = f"_termpos_{dataset}{'_noflip' if not flip_midline else ''}.npy"
+    cache_path = os.path.join(cache_dir, basename.replace('.swc', suffix))
+
+    if os.path.exists(cache_path):
+        try:
+            return np.load(cache_path)
+        except Exception:
+            pass
+
+    term_mean  = _OPTIC_TERM_MEAN  if dataset == "optic_lobe" else _FLYWIRE_TERM_MEAN
+    term_scale = _OPTIC_TERM_SCALE if dataset == "optic_lobe" else _FLYWIRE_TERM_SCALE
 
     result = np.zeros(3, dtype=np.float32)
     try:
@@ -89,18 +124,16 @@ def extract_terminal_position(file_path, cache_dir="voxel_cache"):
                 xyz = endpoints.iloc[:, 2:5].values.astype(np.float32)
                 centroid = np.mean(xyz, axis=0)
             else:
-                # Fall back to soma (root node)
                 root = df[df.iloc[:, 6] == -1]
                 if len(root) > 0:
                     centroid = root.iloc[0, 2:5].values.astype(np.float32)
                 else:
                     centroid = np.zeros(3, dtype=np.float32)
 
-            # Reflect right hemisphere to left
-            if centroid[0] > _TERM_MEAN[0]:
-                centroid[0] = 2 * _TERM_MEAN[0] - centroid[0]
+            if flip_midline and centroid[0] > term_mean[0]:
+                centroid[0] = 2 * term_mean[0] - centroid[0]
 
-            result = (centroid - _TERM_MEAN) / _TERM_SCALE
+            result = (centroid - term_mean) / term_scale
     except Exception:
         pass
 

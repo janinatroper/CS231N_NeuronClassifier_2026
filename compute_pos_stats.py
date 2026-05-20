@@ -7,7 +7,11 @@ import pandas as pd
 import os
 from tqdm import tqdm
 
-SWC_DIR = "swc_data"
+import argparse
+_p = argparse.ArgumentParser()
+_p.add_argument("--swc-dir", default="swc_data")
+_args = _p.parse_args()
+SWC_DIR = _args.swc_dir
 
 swc_files = [f for f in os.listdir(SWC_DIR) if f.endswith('.swc')]
 print(f"Found {len(swc_files)} SWC files")
