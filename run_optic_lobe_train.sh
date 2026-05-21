@@ -4,14 +4,18 @@
 #SBATCH --gres=gpu:1
 #SBATCH --mem=32G
 #SBATCH --cpus-per-task=4
-#SBATCH --time=4:00:00
+#SBATCH --time=12:00:00
 #SBATCH --output=logs/optic_train_%j.log
 
 module load py-pytorch/2.4.1_py312
 cd ~/NeuronClassifier
 
+OAK_RESULTS=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results
+mkdir -p $OAK_RESULTS
+
 python3 train_optic_lobe_quick.py \
   --dataset neuprint \
   --model all \
-  --limit 2000 \
-  --epochs 5
+  --no-limit \
+  --epochs 30 \
+  --out-dir $OAK_RESULTS
