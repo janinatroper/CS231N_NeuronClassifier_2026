@@ -18,8 +18,8 @@ from preprocessing import _read_swc, _leaf_xyz
 
 _OAK_BASE = "/oak/stanford/groups/trc/data/Janina/MedullaClassifier"
 DATASET_DIRS = {
-    "neuprint": f"{_OAK_BASE}/neuPrint_optic_lobe_data",
-    "flywire":  f"{_OAK_BASE}/flyWire_optic_lobe_data",
+    "neuprint": f"{_OAK_BASE}/neuPrint_optic_lobe_data/skeletons",  # 6-col, files in skeletons/
+    "flywire":  f"{_OAK_BASE}/flyWire_optic_lobe_data",             # 7-col, files directly here
 }
 
 def main():

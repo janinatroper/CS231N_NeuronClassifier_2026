@@ -13,8 +13,8 @@ import pandas as pd
 _OAK_BASE = "/oak/stanford/groups/trc/data/Janina/MedullaClassifier"
 
 DATASET_DIRS = {
-    "neuprint": f"{_OAK_BASE}/neuPrint_optic_lobe_data",   # 6-col SWC
-    "flywire":  f"{_OAK_BASE}/flyWire_optic_lobe_data",    # 7-col SWC
+    "neuprint": f"{_OAK_BASE}/neuPrint_optic_lobe_data/skeletons",  # 6-col, files in skeletons/
+    "flywire":  f"{_OAK_BASE}/flyWire_optic_lobe_data",             # 7-col, files directly here
 }
 DATASET_CSVS = {
     "neuprint": "neuprint_optic_lobe_neurons.csv",

@@ -83,17 +83,20 @@ def center_and_align(coords):
     return pca.fit_transform(centered)
 
 
-GLOBAL_SPAN = 12000.0  # Spatial extent per axis after centering (coordinate units)
+# Per-dataset spatial extents (95th-pct individual neuron half-width).
+# Pass the matching value to preprocess_neuron() / voxelize().
+GLOBAL_SPAN_NEUPRINT = 16000.0   # neuprint optic-lobe:v1.1 coords
+GLOBAL_SPAN_FLYWIRE  = 320000.0  # FlyWire 4 nm-voxel coords
 
 
-def voxelize(coords, grid_size=64):
+def voxelize(coords, grid_size=64, global_span=GLOBAL_SPAN_NEUPRINT):
     """Converts (N,3) coordinates into a binary (grid_size)^3 occupancy grid."""
     voxel_grid = np.zeros((grid_size, grid_size, grid_size), dtype=np.float32)
     if len(coords) == 0:
         return voxel_grid
 
     coords = coords - np.mean(coords, axis=0)
-    coords = np.clip(coords / GLOBAL_SPAN, -1.0, 1.0)
+    coords = np.clip(coords / global_span, -1.0, 1.0)
 
     norm_coords = (coords + 1.0) / 2.0 * (grid_size - 1.001)
     indices     = np.floor(norm_coords).astype(int)
@@ -102,12 +105,18 @@ def voxelize(coords, grid_size=64):
     return voxel_grid
 
 
-def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache"):
-    """Full pipeline: SWC → PCA-aligned voxel grid. Result is cached."""
+def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache",
+                      global_span=GLOBAL_SPAN_NEUPRINT):
+    """Full pipeline: SWC → PCA-aligned voxel grid. Result is cached.
+
+    global_span : use GLOBAL_SPAN_NEUPRINT or GLOBAL_SPAN_FLYWIRE depending
+                  on the coordinate system of the dataset.
+    """
     os.makedirs(cache_dir, exist_ok=True)
+    span_tag   = int(global_span)
     cache_path = os.path.join(
         cache_dir,
-        os.path.basename(swc_path).replace('.swc', f'_voxels_{grid_size}.npy')
+        os.path.basename(swc_path).replace('.swc', f'_voxels_{grid_size}_span{span_tag}.npy')
     )
 
     if os.path.exists(cache_path):
@@ -118,7 +127,7 @@ def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache"):
 
     coords  = parse_swc(swc_path)
     aligned = center_and_align(coords)
-    voxels  = voxelize(aligned, grid_size=grid_size)
+    voxels  = voxelize(aligned, grid_size=grid_size, global_span=global_span)
 
     try:
         np.save(cache_path, voxels)
@@ -132,18 +141,17 @@ def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache"):
 # POSITION STATS
 # =============================================================================
 
-# ── FlyWire medulla (empirical, 500-neuron sample) ────────────────────────────
-_FLYWIRE_POS_MEAN   = np.array([509976.0, 281960.0, 183671.0], dtype=np.float32)
-_FLYWIRE_POS_SCALE  = np.array([776297.0, 263620.0, 216947.0], dtype=np.float32)
+# ── FlyWire optic-lobe (empirical, full dataset) ──────────────────────────────
 _FLYWIRE_TERM_MEAN  = np.array([522735.0, 274228.9, 181898.0], dtype=np.float32)
 _FLYWIRE_TERM_SCALE = np.array([247153.3,  55761.6,  34815.0], dtype=np.float32)
+_FLYWIRE_SOMA_MEAN  = np.array([522725.5, 279187.7, 185037.9], dtype=np.float32)
+_FLYWIRE_SOMA_SCALE = np.array([264156.9,  63467.5,  57130.4], dtype=np.float32)
 
-# ── optic-lobe:v1.1 ───────────────────────────────────────────────────────────
-# TODO: run compute_pos_stats.py on optic_lobe_v1_1/skeletons and paste output here
-_OPTIC_TERM_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # placeholder
-_OPTIC_TERM_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # placeholder
-_OPTIC_SOMA_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # placeholder
-_OPTIC_SOMA_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # placeholder
+# ── neuPrint optic-lobe:v1.1 (empirical, 29379 neurons) ──────────────────────
+_OPTIC_TERM_MEAN  = np.array([17708.0, 33919.7, 33328.3], dtype=np.float32)
+_OPTIC_TERM_SCALE = np.array([ 5167.8,  8868.7,  4025.4], dtype=np.float32)
+_OPTIC_SOMA_MEAN  = np.array([16662.4, 34058.7, 34525.3], dtype=np.float32)
+_OPTIC_SOMA_SCALE = np.array([ 6609.6,  9622.0,  6972.8], dtype=np.float32)
 
 
 # =============================================================================
@@ -169,8 +177,8 @@ def extract_soma_position(file_path, cache_dir="voxel_cache",
         except Exception:
             pass
 
-    pos_mean  = _OPTIC_SOMA_MEAN  if dataset == "optic_lobe" else _FLYWIRE_POS_MEAN
-    pos_scale = _OPTIC_SOMA_SCALE if dataset == "optic_lobe" else _FLYWIRE_POS_SCALE
+    pos_mean  = _OPTIC_SOMA_MEAN  if dataset == "optic_lobe" else _FLYWIRE_SOMA_MEAN
+    pos_scale = _OPTIC_SOMA_SCALE if dataset == "optic_lobe" else _FLYWIRE_SOMA_SCALE
 
     result = np.zeros(3, dtype=np.float32)
     try:

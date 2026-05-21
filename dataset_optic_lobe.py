@@ -18,25 +18,28 @@ from torch.utils.data import Dataset, DataLoader
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from preprocessing import preprocess_neuron, extract_soma_position, extract_terminal_position
+from preprocessing import (preprocess_neuron, extract_soma_position, extract_terminal_position,
+                           GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE)
 
 # ── Oak paths ─────────────────────────────────────────────────────────────────
 _OAK_BASE = "/oak/stanford/groups/trc/data/Janina/MedullaClassifier"
 
 DATASET_CONFIGS = {
     "flywire": {
-        "skeleton_dir": f"{_OAK_BASE}/flyWire_optic_lobe_data",
+        "skeleton_dir": f"{_OAK_BASE}/flyWire_optic_lobe_data",           # files directly here
         "cache_dir":    f"{_OAK_BASE}/flyWire_optic_lobe_data/voxel_cache",
-        "flip_midline": False,   # single hemisphere
+        "flip_midline": True,   # dataset has both left+right lobes — fold onto one side
         "pos_dataset":  "flywire",
         "csv":          "flywire_optic_lobe_neurons.csv",
+        "global_span":  GLOBAL_SPAN_FLYWIRE,   # 4 nm-voxel coords
     },
     "neuprint": {
-        "skeleton_dir": f"{_OAK_BASE}/neuPrint_optic_lobe_data",
+        "skeleton_dir": f"{_OAK_BASE}/neuPrint_optic_lobe_data/skeletons", # files in skeletons/
         "cache_dir":    f"{_OAK_BASE}/neuPrint_optic_lobe_data/voxel_cache",
-        "flip_midline": False,   # single hemisphere
+        "flip_midline": False,
         "pos_dataset":  "optic_lobe",
         "csv":          "neuprint_optic_lobe_neurons.csv",
+        "global_span":  GLOBAL_SPAN_NEUPRINT,  # neuprint coords
     },
 }
 
@@ -44,7 +47,8 @@ DATASET_CONFIGS = {
 class OpticLobeDataset(Dataset):
     def __init__(self, df, skeleton_dir, cache_dir,
                  flip_midline=False, pos_dataset="flywire",
-                 grid_size=64, augment=False):
+                 grid_size=64, augment=False,
+                 global_span=GLOBAL_SPAN_NEUPRINT):
         self.df           = df.reset_index(drop=True)
         self.skeleton_dir = skeleton_dir
         self.cache_dir    = cache_dir
@@ -52,6 +56,7 @@ class OpticLobeDataset(Dataset):
         self.pos_dataset  = pos_dataset
         self.grid_size    = grid_size
         self.augment      = augment
+        self.global_span  = global_span
 
         unique_labels     = sorted(self.df['type'].unique())
         self.label_to_idx = {label: i for i, label in enumerate(unique_labels)}
@@ -66,7 +71,8 @@ class OpticLobeDataset(Dataset):
             swc_path = os.path.join(self.skeleton_dir, row['filename'])
 
             voxels   = preprocess_neuron(swc_path, grid_size=self.grid_size,
-                                         cache_dir=self.cache_dir)
+                                         cache_dir=self.cache_dir,
+                                         global_span=self.global_span)
             soma     = extract_soma_position(swc_path,     cache_dir=self.cache_dir,
                                              flip_midline=self.flip_midline,
                                              dataset=self.pos_dataset)
@@ -154,6 +160,7 @@ def prepare_optic_lobe_data(dataset="neuprint",
             flip_midline=cfg["flip_midline"],
             pos_dataset=cfg["pos_dataset"],
             augment=augment,
+            global_span=cfg["global_span"],
         )
         ds.label_to_idx = label_to_idx
         ds.idx_to_label = {i: l for l, i in label_to_idx.items()}
