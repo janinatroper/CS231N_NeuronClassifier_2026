@@ -3,44 +3,142 @@ import pandas as pd
 from sklearn.decomposition import PCA
 import os
 
-def parse_swc(file_path):
+
+# =============================================================================
+# SWC FORMAT HELPER
+# =============================================================================
+
+def _read_swc(file_path):
     """
-    Parses an SWC file safely and incredibly fast using the Pandas C-engine.
+    Reads an SWC file and returns (xyz, parents, types_or_None).
+
+    Handles two formats:
+      7-col standard : id, type, x, y, z, radius, parent
+      6-col neuprint  : id, x, y, z, radius, parent   (no type column)
+
+    Returns
+    -------
+    xyz    : (N, 3) float32 array of coordinates, or empty array on failure
+    parents: (N,)   array of parent IDs  (-1 = root)
+    types  : (N,)   array of node types, or None if column absent
     """
     try:
-        # Standard SWC column format: id, type, x, y, z, radius, parent
-        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
-        if len(df.columns) >= 7:
-            # Extract just X (2), Y (3), Z (4) columns
-            return df.iloc[:, 2:5].values.astype(np.float32)
+        df = pd.read_csv(file_path, sep=r'\s+', comment='#',
+                         header=None, engine='c')
+        n = len(df.columns)
+        if n >= 7:
+            # Standard SWC: id | type | x | y | z | radius | parent
+            xyz     = df.iloc[:, 2:5].values.astype(np.float32)
+            parents = df.iloc[:, 6].values
+            types   = df.iloc[:, 1].values
+            return xyz, parents, types
+        elif n == 6:
+            # neuprint-python 0.6.x: id | x | y | z | radius | parent
+            xyz     = df.iloc[:, 1:4].values.astype(np.float32)
+            parents = df.iloc[:, 5].values
+            return xyz, parents, None
     except Exception:
         pass
-    return np.array([])
+    return np.array([]), np.array([]), None
+
+
+def _leaf_xyz(xyz, parents, types):
+    """
+    Returns xyz of terminal/endpoint nodes.
+    Uses type-6 nodes if type column exists, otherwise finds leaf nodes
+    (nodes whose ID does not appear as any other node's parent).
+    """
+    if types is not None:
+        mask = (types == 6)
+        if mask.any():
+            return xyz[mask]
+
+    # Fallback: leaf nodes = IDs that never appear as a parent
+    n = len(parents)
+    node_ids    = np.arange(1, n + 1)          # SWC IDs are 1-indexed
+    parent_set  = set(parents[parents != -1].astype(int))
+    leaf_mask   = np.array([i not in parent_set for i in node_ids])
+    if leaf_mask.any():
+        return xyz[leaf_mask]
+
+    return xyz  # fallback: use all nodes
+
+
+# =============================================================================
+# PARSE / VOXELIZE
+# =============================================================================
+
+def parse_swc(file_path):
+    """Returns (N, 3) xyz array from SWC file."""
+    xyz, _, _ = _read_swc(file_path)
+    return xyz
+
 
 def center_and_align(coords):
-    """
-    Centers coords to origin and PCA aligns them.
-    """
+    """Centers coords to origin and PCA-aligns to canonical orientation."""
     if len(coords) < 3:
         return coords
-
-    centroid = np.mean(coords, axis=0)
-    centered = coords - centroid
-
+    centered = coords - np.mean(coords, axis=0)
     pca = PCA(n_components=3)
-    aligned = pca.fit_transform(centered)
+    return pca.fit_transform(centered)
 
-    return aligned
 
-GLOBAL_SPAN = 12000.0  # Approximate global anatomical span (FlyWire units)
+GLOBAL_SPAN = 12000.0  # Spatial extent per axis after centering (coordinate units)
 
-# ── FlyWire medulla stats (empirical, 500-neuron sample) ──────────────────────
+
+def voxelize(coords, grid_size=64):
+    """Converts (N,3) coordinates into a binary (grid_size)^3 occupancy grid."""
+    voxel_grid = np.zeros((grid_size, grid_size, grid_size), dtype=np.float32)
+    if len(coords) == 0:
+        return voxel_grid
+
+    coords = coords - np.mean(coords, axis=0)
+    coords = np.clip(coords / GLOBAL_SPAN, -1.0, 1.0)
+
+    norm_coords = (coords + 1.0) / 2.0 * (grid_size - 1.001)
+    indices     = np.floor(norm_coords).astype(int)
+
+    voxel_grid[indices[:, 0], indices[:, 1], indices[:, 2]] = 1.0
+    return voxel_grid
+
+
+def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache"):
+    """Full pipeline: SWC → PCA-aligned voxel grid. Result is cached."""
+    os.makedirs(cache_dir, exist_ok=True)
+    cache_path = os.path.join(
+        cache_dir,
+        os.path.basename(swc_path).replace('.swc', f'_voxels_{grid_size}.npy')
+    )
+
+    if os.path.exists(cache_path):
+        try:
+            return np.load(cache_path)
+        except Exception:
+            pass
+
+    coords  = parse_swc(swc_path)
+    aligned = center_and_align(coords)
+    voxels  = voxelize(aligned, grid_size=grid_size)
+
+    try:
+        np.save(cache_path, voxels)
+    except Exception:
+        pass
+
+    return voxels
+
+
+# =============================================================================
+# POSITION STATS
+# =============================================================================
+
+# ── FlyWire medulla (empirical, 500-neuron sample) ────────────────────────────
 _FLYWIRE_POS_MEAN   = np.array([509976.0, 281960.0, 183671.0], dtype=np.float32)
 _FLYWIRE_POS_SCALE  = np.array([776297.0, 263620.0, 216947.0], dtype=np.float32)
 _FLYWIRE_TERM_MEAN  = np.array([522735.0, 274228.9, 181898.0], dtype=np.float32)
 _FLYWIRE_TERM_SCALE = np.array([247153.3,  55761.6,  34815.0], dtype=np.float32)
 
-# ── optic-lobe:v1.1 stats ─────────────────────────────────────────────────────
+# ── optic-lobe:v1.1 ───────────────────────────────────────────────────────────
 # TODO: run compute_pos_stats.py on optic_lobe_v1_1/skeletons and paste output here
 _OPTIC_TERM_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # placeholder
 _OPTIC_TERM_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # placeholder
@@ -48,18 +146,22 @@ _OPTIC_SOMA_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # placeholder
 _OPTIC_SOMA_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # placeholder
 
 
-def extract_soma_position(file_path, cache_dir="voxel_cache",
-                          flip_midline=True, dataset="flywire"):
-    """
-    Returns normalized xyz of the root node (parent == -1) in anatomical space.
+# =============================================================================
+# POSITION EXTRACTION
+# =============================================================================
 
-    flip_midline: set False for single-hemisphere datasets (e.g. optic-lobe:v1.1)
-    dataset:      "flywire" or "optic_lobe"
+def extract_soma_position(file_path, cache_dir="voxel_cache",
+                           flip_midline=True, dataset="flywire"):
+    """
+    Returns normalized xyz of the root node (parent == -1).
+
+    flip_midline : False for single-hemisphere data (e.g. optic-lobe:v1.1)
+    dataset      : "flywire" or "optic_lobe"
     """
     os.makedirs(cache_dir, exist_ok=True)
-    basename = os.path.basename(file_path)
-    suffix = f"_soma_{dataset}{'_noflip' if not flip_midline else ''}.npy"
-    cache_path = os.path.join(cache_dir, basename.replace('.swc', suffix))
+    suffix     = f"_soma_{dataset}{'_noflip' if not flip_midline else ''}.npy"
+    cache_path = os.path.join(cache_dir,
+                              os.path.basename(file_path).replace('.swc', suffix))
 
     if os.path.exists(cache_path):
         try:
@@ -72,14 +174,14 @@ def extract_soma_position(file_path, cache_dir="voxel_cache",
 
     result = np.zeros(3, dtype=np.float32)
     try:
-        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
-        if len(df.columns) >= 7:
-            root = df[df.iloc[:, 6] == -1]
-            if len(root) > 0:
-                xyz = root.iloc[0, 2:5].values.astype(np.float32)
-                if flip_midline and xyz[0] > pos_mean[0]:
-                    xyz[0] = 2 * pos_mean[0] - xyz[0]
-                result = (xyz - pos_mean) / pos_scale
+        xyz, parents, _ = _read_swc(file_path)
+        if len(xyz) > 0:
+            root_mask = (parents == -1)
+            if root_mask.any():
+                soma = xyz[root_mask][0]
+                if flip_midline and soma[0] > pos_mean[0]:
+                    soma[0] = 2 * pos_mean[0] - soma[0]
+                result = (soma - pos_mean) / pos_scale
     except Exception:
         pass
 
@@ -94,17 +196,16 @@ def extract_soma_position(file_path, cache_dir="voxel_cache",
 def extract_terminal_position(file_path, cache_dir="voxel_cache",
                                flip_midline=True, dataset="flywire"):
     """
-    Returns normalized xyz centroid of type-6 (endpoint) nodes in anatomical space.
-    Falls back to soma if no type-6 nodes exist.
+    Returns normalized xyz centroid of terminal/endpoint nodes.
 
-    flip_midline: set False when all neurons are from one hemisphere
-                  (e.g. optic-lobe:v1.1 is right optic lobe only)
-    dataset:      "flywire" or "optic_lobe" — selects which stats to normalize with
+    Uses type-6 nodes if available; falls back to leaf nodes for 6-col format.
+    flip_midline : False for single-hemisphere data (e.g. optic-lobe:v1.1)
+    dataset      : "flywire" or "optic_lobe"
     """
     os.makedirs(cache_dir, exist_ok=True)
-    basename = os.path.basename(file_path)
-    suffix = f"_termpos_{dataset}{'_noflip' if not flip_midline else ''}.npy"
-    cache_path = os.path.join(cache_dir, basename.replace('.swc', suffix))
+    suffix     = f"_termpos_{dataset}{'_noflip' if not flip_midline else ''}.npy"
+    cache_path = os.path.join(cache_dir,
+                              os.path.basename(file_path).replace('.swc', suffix))
 
     if os.path.exists(cache_path):
         try:
@@ -117,18 +218,10 @@ def extract_terminal_position(file_path, cache_dir="voxel_cache",
 
     result = np.zeros(3, dtype=np.float32)
     try:
-        df = pd.read_csv(file_path, sep=r'\s+', comment='#', header=None, engine='c')
-        if len(df.columns) >= 7:
-            endpoints = df[df.iloc[:, 1] == 6]
-            if len(endpoints) > 0:
-                xyz = endpoints.iloc[:, 2:5].values.astype(np.float32)
-                centroid = np.mean(xyz, axis=0)
-            else:
-                root = df[df.iloc[:, 6] == -1]
-                if len(root) > 0:
-                    centroid = root.iloc[0, 2:5].values.astype(np.float32)
-                else:
-                    centroid = np.zeros(3, dtype=np.float32)
+        xyz, parents, types = _read_swc(file_path)
+        if len(xyz) > 0:
+            endpoints = _leaf_xyz(xyz, parents, types)
+            centroid  = np.mean(endpoints, axis=0)
 
             if flip_midline and centroid[0] > term_mean[0]:
                 centroid[0] = 2 * term_mean[0] - centroid[0]
@@ -144,56 +237,24 @@ def extract_terminal_position(file_path, cache_dir="voxel_cache",
 
     return result
 
-def voxelize(coords, grid_size=64):
-    """
-    Converts 3D coordinates into a binary grid of shape (grid_size, grid_size, grid_size).
-    """
-    voxel_grid = np.zeros((grid_size, grid_size, grid_size), dtype=np.float32)
 
-    if len(coords) == 0:
-        return voxel_grid
+# =============================================================================
+# LEGACY ALIAS (kept for backward compat with old FlyWire code)
+# =============================================================================
 
-    coords = coords - np.mean(coords, axis=0)
-    coords = coords / GLOBAL_SPAN
-    coords = np.clip(coords, -1.0, 1.0)
+def extract_cell_body_position(file_path):
+    return extract_soma_position(file_path, flip_midline=True, dataset="flywire")
 
-    norm_coords = (coords + 1.0) / 2.0 * (grid_size - 1.001)
-    indices = np.floor(norm_coords).astype(int)
-
-    voxel_grid[indices[:, 0], indices[:, 1], indices[:, 2]] = 1.0
-
-    return voxel_grid
-
-def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache"):
-    os.makedirs(cache_dir, exist_ok=True)
-    basename = os.path.basename(swc_path)
-    cache_filename = basename.replace('.swc', f'_voxels_{grid_size}.npy')
-    cache_path = os.path.join(cache_dir, cache_filename)
-    
-    # 1. Huge speedup: Return pre-cached voxels if already computed
-    if os.path.exists(cache_path):
-        try:
-            return np.load(cache_path)
-        except Exception:
-            pass # Rerun cleanly if file corrupted
-            
-    coords = parse_swc(swc_path)
-    aligned_coords = center_and_align(coords)
-    voxels = voxelize(aligned_coords, grid_size=grid_size)
-    
-    # 2. Save computed grid purely locally to drastically speed up future epochs
-    try:
-        np.save(cache_path, voxels)
-    except Exception:
-        pass
-        
-    return voxels
 
 if __name__ == "__main__":
-    import glob
-    test_files = glob.glob('swc_data/*.swc')
-    if test_files:
-        print(f"Testing on {test_files[0]}")
-        voxels = preprocess_neuron(test_files[0])
-        print(f"Voxel shape: {voxels.shape}")
-        print(f"Non-zero voxels: {np.sum(voxels)}")
+    import sys
+    path = sys.argv[1] if len(sys.argv) > 1 else None
+    if path:
+        voxels = preprocess_neuron(path)
+        print(f"Voxel shape: {voxels.shape}, non-zero: {int(np.sum(voxels))}")
+        xyz, parents, types = _read_swc(path)
+        print(f"Nodes: {len(xyz)}, format: {'7-col' if types is not None else '6-col'}")
+        soma = extract_soma_position(path, flip_midline=False, dataset="optic_lobe")
+        term = extract_terminal_position(path, flip_midline=False, dataset="optic_lobe")
+        print(f"Soma (raw):     {soma}")
+        print(f"Terminal (raw): {term}")
