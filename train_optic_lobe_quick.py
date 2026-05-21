@@ -116,7 +116,11 @@ def train_model(model_type, train_loader, val_loader, class_weights,
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--csv",     default="optic_lobe_v1_1_neurons.csv")
+    p.add_argument("--dataset", default="neuprint", choices=["neuprint", "flywire"],
+                   help="neuprint = neuPrint_optic_lobe_data (6-col); "
+                        "flywire  = flyWire_optic_lobe_data  (7-col)")
+    p.add_argument("--csv",     default=None,
+                   help="Override CSV path (default chosen from --dataset)")
     p.add_argument("--model",   default="all",
                    choices=["all", "shape_only", "pos_only", "shape_pos"])
     p.add_argument("--limit",   type=int, default=2000,
@@ -131,10 +135,11 @@ def main():
     print(f"Device: {device}")
 
     limit = None if args.no_limit else args.limit
-    print(f"Loading data (limit={limit})...")
+    print(f"Dataset: {args.dataset.upper()} | limit={limit}")
 
     train_loader, val_loader, test_loader, class_weights, num_classes, _ = \
-        prepare_optic_lobe_data(csv_path=args.csv, batch_size=args.batch, limit=limit)
+        prepare_optic_lobe_data(dataset=args.dataset, csv_path=args.csv,
+                                batch_size=args.batch, limit=limit)
 
     models_to_run = (["shape_only", "pos_only", "shape_pos"]
                      if args.model == "all" else [args.model])

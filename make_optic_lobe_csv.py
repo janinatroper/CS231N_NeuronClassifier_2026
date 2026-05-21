@@ -1,36 +1,52 @@
 """
-Generates optic_lobe_v1_1_neurons.csv from the downloaded skeleton directory.
+Generates a CSV mapping (type, body_id, filename) from a skeleton directory.
 
 Run once after download completes:
-    python make_optic_lobe_csv.py
-
-Or with a custom path:
-    python make_optic_lobe_csv.py --skeleton-dir /path/to/skeletons --out-csv my.csv
+    python make_optic_lobe_csv.py --dataset neuprint   # neuPrint_optic_lobe_data
+    python make_optic_lobe_csv.py --dataset flywire    # flyWire_optic_lobe_data
+    python make_optic_lobe_csv.py --skeleton-dir /custom/path --out-csv custom.csv
 """
 import os
 import argparse
 import pandas as pd
 
-DEFAULT_SKELETON_DIR = (
-    "/oak/stanford/groups/trc/data/Janina/MedullaClassifier"
-    "/optic_lobe_v1_1/skeletons"
-)
+_OAK_BASE = "/oak/stanford/groups/trc/data/Janina/MedullaClassifier"
+
+DATASET_DIRS = {
+    "neuprint": f"{_OAK_BASE}/neuPrint_optic_lobe_data",   # 6-col SWC
+    "flywire":  f"{_OAK_BASE}/flyWire_optic_lobe_data",    # 7-col SWC
+}
+DATASET_CSVS = {
+    "neuprint": "neuprint_optic_lobe_neurons.csv",
+    "flywire":  "flywire_optic_lobe_neurons.csv",
+}
+
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--skeleton-dir", default=DEFAULT_SKELETON_DIR)
-    p.add_argument("--out-csv",      default="optic_lobe_v1_1_neurons.csv")
+    p.add_argument("--dataset",      choices=["neuprint", "flywire"], default="neuprint",
+                   help="Which dataset to scan (sets default skeleton-dir and out-csv)")
+    p.add_argument("--skeleton-dir", default=None,
+                   help="Override skeleton directory path")
+    p.add_argument("--out-csv",      default=None,
+                   help="Override output CSV path")
     args = p.parse_args()
 
-    rows = []
-    skipped = []
+    skeleton_dir = args.skeleton_dir or DATASET_DIRS[args.dataset]
+    out_csv      = args.out_csv      or DATASET_CSVS[args.dataset]
 
-    for fname in sorted(os.listdir(args.skeleton_dir)):
+    print(f"Dataset  : {args.dataset.upper()}")
+    print(f"Directory: {skeleton_dir}")
+    print(f"Output   : {out_csv}")
+
+    rows, skipped = [], []
+
+    for fname in sorted(os.listdir(skeleton_dir)):
         if not fname.endswith('.swc'):
             continue
 
-        stem = fname.replace('.swc', '')
-        # filename format: {safe_type}_{body_id}
+        # filename format: {safe_type}_{body_id}.swc
+        stem  = fname.replace('.swc', '')
         parts = stem.rsplit('_', 1)
         if len(parts) != 2:
             skipped.append(fname)
@@ -43,20 +59,16 @@ def main():
             skipped.append(fname)
             continue
 
-        rows.append({
-            'type':     cell_type,
-            'body_id':  body_id,
-            'filename': fname,
-        })
+        rows.append({'type': cell_type, 'body_id': body_id, 'filename': fname})
 
     df = pd.DataFrame(rows).sort_values(['type', 'body_id']).reset_index(drop=True)
-    df.to_csv(args.out_csv, index=False)
+    df.to_csv(out_csv, index=False)
 
-    print(f"Wrote {len(df)} rows to {args.out_csv}")
+    print(f"\nWrote {len(df)} rows to {out_csv}")
     if skipped:
-        print(f"Skipped {len(skipped)} files (bad format): {skipped[:5]}")
-    print(f"\nNeurons per type:")
-    print(df['type'].value_counts().to_string())
+        print(f"Skipped {len(skipped)} files: {skipped[:5]}")
+    print(f"\nNeurons per type:\n{df['type'].value_counts().to_string()}")
+
 
 if __name__ == "__main__":
     main()
