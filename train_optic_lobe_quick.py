@@ -287,6 +287,58 @@ def save_training_curves(history, model_type, out_dir):
     print(f"  Training curves   : {save_path}")
 
 
+# ── Overlapping comparison plot ───────────────────────────────────────────────
+
+def save_comparison_plot(all_histories, out_dir):
+    """
+    Overlays all models on the same 3-panel plot:
+    Val Loss | Val Macro F1 | Val Balanced Accuracy.
+    Best value for each model is annotated in the legend.
+    """
+    colors = {
+        'shape_only': 'steelblue',
+        'pos_only':   'tomato',
+        'shape_pos':  'mediumseagreen',
+    }
+
+    fig, axes = plt.subplots(3, 1, figsize=(10, 12))
+    fig.suptitle('Model Comparison — All Variants', fontsize=14, fontweight='bold')
+
+    for model_type, history in all_histories.items():
+        epochs  = [h['epoch']   for h in history]
+        vl_loss = [h['vl_loss'] for h in history]
+        vl_f1   = [h['vl_f1']  for h in history]
+        vl_bal  = [h['vl_bal'] for h in history]
+        c = colors.get(model_type, 'gray')
+
+        axes[0].plot(epochs, vl_loss, label=f"{model_type} (best {min(vl_loss):.4f})",
+                     color=c, marker='o', markersize=3)
+        axes[1].plot(epochs, vl_f1,   label=f"{model_type} (best {max(vl_f1):.4f})",
+                     color=c, marker='o', markersize=3)
+        axes[2].plot(epochs, vl_bal,  label=f"{model_type} (best {max(vl_bal):.4f})",
+                     color=c, marker='o', markersize=3, linestyle='--')
+
+    for ax, title, ylabel in zip(
+        axes,
+        ['Validation Loss', 'Validation Macro F1', 'Validation Balanced Accuracy'],
+        ['Loss', 'Macro F1', 'Balanced Accuracy']
+    ):
+        ax.set_title(title)
+        ax.set_ylabel(ylabel)
+        ax.legend(fontsize=9)
+        ax.grid(True, alpha=0.3)
+
+    axes[1].set_ylim(0, 1)
+    axes[2].set_ylim(0, 1)
+    axes[2].set_xlabel('Epoch')
+
+    plt.tight_layout()
+    save_path = os.path.join(out_dir, "comparison_all_models.png")
+    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    print(f"\nComparison plot     : {save_path}")
+
+
 # ── Train one model ───────────────────────────────────────────────────────────
 
 def train_model(model_type, train_loader, val_loader, test_loader,
@@ -339,7 +391,7 @@ def train_model(model_type, train_loader, val_loader, test_loader,
     test_metrics  = evaluate_test(model, test_loader, device, model_type,
                                   class_names, out_dir, model_type, criterion)
 
-    return best_val_f1, test_metrics
+    return best_val_f1, test_metrics, history
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
@@ -373,12 +425,17 @@ def main():
     models_to_run = (["shape_only", "pos_only", "shape_pos"]
                      if args.model == "all" else [args.model])
 
-    all_results = {}
+    all_results  = {}
+    all_histories = {}
     for model_type in models_to_run:
-        best_val_f1, test_metrics = train_model(
+        best_val_f1, test_metrics, history = train_model(
             model_type, train_loader, val_loader, test_loader,
             class_weights, num_classes, label_to_idx, device, args.epochs, args.out_dir)
-        all_results[model_type] = {"best_val_f1": best_val_f1, **test_metrics}
+        all_results[model_type]   = {"best_val_f1": best_val_f1, **test_metrics}
+        all_histories[model_type] = history
+
+    if len(all_histories) > 1:
+        save_comparison_plot(all_histories, args.out_dir)
 
     # ── Final summary table ───────────────────────────────────────────────────
     header = f"\n{'='*75}\nSUMMARY\n{'='*75}"

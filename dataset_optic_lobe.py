@@ -96,6 +96,34 @@ class OpticLobeDataset(Dataset):
             return self.__getitem__((idx + 1) % len(self))
 
 
+def load_optic_lobe_df(dataset="neuprint", csv_path=None):
+    """
+    Returns (df, cfg, label_to_idx) without any train/val/test split.
+    Use this with StratifiedKFold for cross-validation.
+    """
+    cfg  = DATASET_CONFIGS[dataset]
+    csv  = csv_path or cfg["csv"]
+    skel = cfg["skeleton_dir"]
+
+    df = pd.read_csv(csv)
+    df['type'] = df['type'].astype(str).str.strip()
+
+    df['exists'] = df['filename'].apply(lambda f: os.path.exists(os.path.join(skel, f)))
+    missing = (~df['exists']).sum()
+    if missing:
+        print(f"[warn] {missing} SWC files missing — skipping")
+    df = df[df['exists']].drop(columns='exists').copy()
+
+    counts = df['type'].value_counts()
+    df = df[df['type'].isin(counts[counts >= 3].index)].reset_index(drop=True)
+
+    unique_labels = sorted(df['type'].unique())
+    label_to_idx  = {label: i for i, label in enumerate(unique_labels)}
+
+    print(f"[dataset] {dataset.upper()} | {len(df)} neurons | {len(unique_labels)} classes")
+    return df, cfg, label_to_idx
+
+
 def prepare_optic_lobe_data(dataset="neuprint",
                              csv_path=None,
                              batch_size=16,
