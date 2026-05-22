@@ -19,6 +19,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from preprocessing import (preprocess_neuron, extract_soma_position, extract_terminal_position,
+                           extract_synapse_position,
                            GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE)
 
 # ── Oak paths ─────────────────────────────────────────────────────────────────
@@ -48,7 +49,8 @@ class OpticLobeDataset(Dataset):
     def __init__(self, df, skeleton_dir, cache_dir,
                  flip_midline=False, pos_dataset="flywire",
                  grid_size=64, augment=False,
-                 global_span=GLOBAL_SPAN_NEUPRINT):
+                 global_span=GLOBAL_SPAN_NEUPRINT,
+                 synapse_df=None):
         self.df           = df.reset_index(drop=True)
         self.skeleton_dir = skeleton_dir
         self.cache_dir    = cache_dir
@@ -57,6 +59,7 @@ class OpticLobeDataset(Dataset):
         self.grid_size    = grid_size
         self.augment      = augment
         self.global_span  = global_span
+        self.synapse_df   = synapse_df   # if set, use synapse centroids for position
 
         unique_labels     = sorted(self.df['type'].unique())
         self.label_to_idx = {label: i for i, label in enumerate(unique_labels)}
@@ -70,16 +73,22 @@ class OpticLobeDataset(Dataset):
             row      = self.df.iloc[idx]
             swc_path = os.path.join(self.skeleton_dir, row['filename'])
 
-            voxels   = preprocess_neuron(swc_path, grid_size=self.grid_size,
-                                         cache_dir=self.cache_dir,
-                                         global_span=self.global_span)
-            soma     = extract_soma_position(swc_path,     cache_dir=self.cache_dir,
-                                             flip_midline=self.flip_midline,
-                                             dataset=self.pos_dataset)
-            terminal = extract_terminal_position(swc_path, cache_dir=self.cache_dir,
+            voxels = preprocess_neuron(swc_path, grid_size=self.grid_size,
+                                       cache_dir=self.cache_dir,
+                                       global_span=self.global_span)
+
+            if self.synapse_df is not None:
+                # Synapse-based position: [post_centroid(3), pre_centroid(3)]
+                position = extract_synapse_position(row['body_id'], self.synapse_df)
+            else:
+                # Skeleton-based position: [soma(3), terminal_centroid(3)]
+                soma     = extract_soma_position(swc_path,     cache_dir=self.cache_dir,
                                                  flip_midline=self.flip_midline,
                                                  dataset=self.pos_dataset)
-            position = np.concatenate([soma, terminal])   # (6,)
+                terminal = extract_terminal_position(swc_path, cache_dir=self.cache_dir,
+                                                     flip_midline=self.flip_midline,
+                                                     dataset=self.pos_dataset)
+                position = np.concatenate([soma, terminal])   # (6,)
 
             if self.augment:
                 for axis in range(3):
@@ -127,18 +136,21 @@ def load_optic_lobe_df(dataset="neuprint", csv_path=None):
 def prepare_optic_lobe_data(dataset="neuprint",
                              csv_path=None,
                              batch_size=16,
-                             limit=None):
+                             limit=None,
+                             synapse_csv=None):
     """
     Loads skeleton CSV for the chosen dataset, splits 80/10/10, returns DataLoaders.
 
-    dataset  : "flywire" or "neuprint"
-    csv_path : override the default CSV path
-    limit    : subsample N neurons total (for quick test runs)
+    dataset     : "flywire" or "neuprint"
+    csv_path    : override the default CSV path
+    limit       : subsample N neurons total (for quick test runs)
+    synapse_csv : path to neuprint_synapse_positions.csv; if provided, uses
+                  synapse centroids [post(3), pre(3)] instead of soma+terminal
     """
     cfg = DATASET_CONFIGS[dataset]
 
-    csv  = csv_path or cfg["csv"]
-    skel = cfg["skeleton_dir"]
+    csv   = csv_path or cfg["csv"]
+    skel  = cfg["skeleton_dir"]
     cache = cfg["cache_dir"]
 
     print(f"[dataset] {dataset.upper()} | skeletons: {skel}")
@@ -180,6 +192,14 @@ def prepare_optic_lobe_data(dataset="neuprint",
     weights = [total / (len(unique_labels) * counts.get(l, 1)) for l in unique_labels]
     class_weights = torch.clamp(torch.tensor(weights, dtype=torch.float32), max=5.0)
 
+    # Load synapse positions if provided
+    synapse_df = None
+    if synapse_csv and os.path.exists(synapse_csv):
+        synapse_df = pd.read_csv(synapse_csv)
+        print(f"[pos] Using synapse centroids from {synapse_csv} ({len(synapse_df)} neurons)")
+    elif synapse_csv:
+        print(f"[warn] synapse_csv not found: {synapse_csv} — falling back to soma+terminal")
+
     def make_ds(split_df, augment):
         ds = OpticLobeDataset(
             split_df,
@@ -189,6 +209,7 @@ def prepare_optic_lobe_data(dataset="neuprint",
             pos_dataset=cfg["pos_dataset"],
             augment=augment,
             global_span=cfg["global_span"],
+            synapse_df=synapse_df,
         )
         ds.label_to_idx = label_to_idx
         ds.idx_to_label = {i: l for l, i in label_to_idx.items()}

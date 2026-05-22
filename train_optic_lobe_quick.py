@@ -398,8 +398,11 @@ def train_model(model_type, train_loader, val_loader, test_loader,
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", default="neuprint", choices=["neuprint", "flywire"])
-    p.add_argument("--csv",     default=None)
+    p.add_argument("--dataset",      default="neuprint", choices=["neuprint", "flywire"])
+    p.add_argument("--csv",          default=None)
+    p.add_argument("--synapse-csv",  default=None,
+                   help="Path to neuprint_synapse_positions.csv; if set, uses "
+                        "synapse centroids instead of soma+terminal for position")
     p.add_argument("--model",   default="all",
                    choices=["all", "shape_only", "pos_only", "shape_pos"])
     p.add_argument("--limit",   type=int, default=2000)
@@ -420,7 +423,8 @@ def main():
 
     train_loader, val_loader, test_loader, class_weights, num_classes, label_to_idx = \
         prepare_optic_lobe_data(dataset=args.dataset, csv_path=args.csv,
-                                batch_size=args.batch, limit=limit)
+                                batch_size=args.batch, limit=limit,
+                                synapse_csv=args.synapse_csv)
 
     models_to_run = (["shape_only", "pos_only", "shape_pos"]
                      if args.model == "all" else [args.model])

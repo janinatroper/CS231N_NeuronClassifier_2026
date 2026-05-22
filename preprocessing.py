@@ -153,6 +153,12 @@ _OPTIC_TERM_SCALE = np.array([ 5167.8,  8868.7,  4025.4], dtype=np.float32)
 _OPTIC_SOMA_MEAN  = np.array([16662.4, 34058.7, 34525.3], dtype=np.float32)
 _OPTIC_SOMA_SCALE = np.array([ 6609.6,  9622.0,  6972.8], dtype=np.float32)
 
+# ── neuPrint synapse centroids (filled after running compute_synapse_positions.py) ──
+_NEUPRINT_POST_SYN_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # UPDATE ME
+_NEUPRINT_POST_SYN_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # UPDATE ME
+_NEUPRINT_PRE_SYN_MEAN   = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # UPDATE ME
+_NEUPRINT_PRE_SYN_SCALE  = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # UPDATE ME
+
 
 # =============================================================================
 # POSITION EXTRACTION
@@ -244,6 +250,33 @@ def extract_terminal_position(file_path, cache_dir="voxel_cache",
         pass
 
     return result
+
+
+# =============================================================================
+# SYNAPSE-BASED POSITION (neuPrint only)
+# =============================================================================
+
+def extract_synapse_position(body_id, synapse_df):
+    """
+    Returns a normalized 6-dim position vector from synapse centroids:
+        [post_x, post_y, post_z,  pre_x, pre_y, pre_z]
+    where post = input (postsynaptic) centroid, pre = output (presynaptic) centroid.
+
+    synapse_df : DataFrame loaded from neuprint_synapse_positions.csv
+                 columns: body_id, post_x, post_y, post_z, pre_x, pre_y, pre_z
+    """
+    row = synapse_df[synapse_df['body_id'] == int(body_id)]
+    if len(row) == 0:
+        return np.zeros(6, dtype=np.float32)
+
+    r = row.iloc[0]
+    post = np.array([r['post_x'], r['post_y'], r['post_z']], dtype=np.float32)
+    pre  = np.array([r['pre_x'],  r['pre_y'],  r['pre_z']],  dtype=np.float32)
+
+    post_norm = (post - _NEUPRINT_POST_SYN_MEAN)  / (_NEUPRINT_POST_SYN_SCALE  + 1e-8)
+    pre_norm  = (pre  - _NEUPRINT_PRE_SYN_MEAN)   / (_NEUPRINT_PRE_SYN_SCALE   + 1e-8)
+
+    return np.concatenate([post_norm, pre_norm]).astype(np.float32)
 
 
 # =============================================================================

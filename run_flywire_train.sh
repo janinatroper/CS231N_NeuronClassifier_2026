@@ -20,7 +20,7 @@ if [ ! -f flywire_optic_lobe_neurons.csv ]; then
     python3 make_optic_lobe_csv.py --dataset flywire --min-per-class 300
 fi
 
-python3 train_optic_lobe_quick.py \
+python3 -u train_optic_lobe_quick.py \
   --dataset flywire \
   --model all \
   --no-limit \

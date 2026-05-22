@@ -14,7 +14,7 @@ cd ~/NeuronClassifier
 OAK_RESULTS=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results
 mkdir -p $OAK_RESULTS
 
-python3 train_optic_lobe_quick.py \
+python3 -u train_optic_lobe_quick.py \
   --dataset neuprint \
   --model all \
   --no-limit \
