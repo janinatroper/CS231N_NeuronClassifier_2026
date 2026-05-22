@@ -153,11 +153,11 @@ _OPTIC_TERM_SCALE = np.array([ 5167.8,  8868.7,  4025.4], dtype=np.float32)
 _OPTIC_SOMA_MEAN  = np.array([16662.4, 34058.7, 34525.3], dtype=np.float32)
 _OPTIC_SOMA_SCALE = np.array([ 6609.6,  9622.0,  6972.8], dtype=np.float32)
 
-# ── neuPrint synapse centroids (filled after running compute_synapse_positions.py) ──
-_NEUPRINT_POST_SYN_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # UPDATE ME
-_NEUPRINT_POST_SYN_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # UPDATE ME
-_NEUPRINT_PRE_SYN_MEAN   = np.array([0.0, 0.0, 0.0], dtype=np.float32)  # UPDATE ME
-_NEUPRINT_PRE_SYN_SCALE  = np.array([1.0, 1.0, 1.0], dtype=np.float32)  # UPDATE ME
+# ── neuPrint synapse centroids (empirical, 29379 neurons) ────────────────────
+_NEUPRINT_POST_SYN_MEAN  = np.array([17922.0, 33887.1, 33564.4], dtype=np.float32)
+_NEUPRINT_POST_SYN_SCALE = np.array([ 5144.7,  8826.7,  3919.1], dtype=np.float32)
+_NEUPRINT_PRE_SYN_MEAN   = np.array([19403.6, 33397.9, 34772.9], dtype=np.float32)
+_NEUPRINT_PRE_SYN_SCALE  = np.array([ 5180.9,  8326.1,  4005.2], dtype=np.float32)
 
 
 # =============================================================================

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 Fetch pre/post synapse centroids for every neuPrint optic-lobe neuron.
 
