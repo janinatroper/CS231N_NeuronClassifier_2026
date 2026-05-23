@@ -138,6 +138,7 @@ def compute_metrics(targets, preds, probs, class_names):
         'macro_r':      recall_score(targets,    preds, average='macro', zero_division=0),
         'auc_roc':      auc,
         'report':       classification_report(targets, preds,
+                                              labels=list(range(n_classes)),
                                               target_names=class_names,
                                               zero_division=0, digits=4),
         'confusion_matrix': confusion_matrix(targets, preds).tolist(),

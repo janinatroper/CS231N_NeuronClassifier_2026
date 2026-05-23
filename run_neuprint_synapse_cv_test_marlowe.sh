@@ -1,9 +1,9 @@
 #!/bin/sh
 #SBATCH --job-name=np_syn_cv_test
-#SBATCH -p batch
+#SBATCH -p preempt
 #SBATCH --nodes=1
 #SBATCH -G 1
-#SBATCH -A marlowe-m000246-test
+#SBATCH -A marlowe-m000246
 #SBATCH --time=00:15:00
 #SBATCH --output=logs/np_syn_cv_test_%j.log
 #SBATCH --error=logs/np_syn_cv_test_%j.err
