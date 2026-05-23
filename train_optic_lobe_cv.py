@@ -148,8 +148,8 @@ def compute_metrics(targets, preds, probs, class_names):
 # ── Confusion matrix plot ─────────────────────────────────────────────────────
 
 def save_confusion_matrix(targets, preds, class_names, save_path, title=""):
-    cm      = confusion_matrix(targets, preds)
-    cm_norm = cm.astype(float) / cm.sum(axis=1, keepdims=True) * 100
+    cm      = confusion_matrix(targets, preds, labels=list(range(len(class_names))))
+    cm_norm = cm.astype(float) / np.maximum(cm.sum(axis=1, keepdims=True), 1) * 100
     n       = len(class_names)
     fig_sz  = max(12, n * 0.45)
     fig, ax = plt.subplots(figsize=(fig_sz, fig_sz * 0.85))
