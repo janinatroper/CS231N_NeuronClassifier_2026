@@ -25,7 +25,7 @@ mkdir -p logs/test_run
 python3 -u train_optic_lobe_cv.py \
   --dataset neuprint \
   --model shape_only \
-  --limit 300 \
+  --limit 500 \
   --epochs 1 \
   --synapse-csv $SYN_CSV \
   --out-dir logs/test_run
