@@ -59,7 +59,11 @@ class OpticLobeDataset(Dataset):
         self.grid_size    = grid_size
         self.augment      = augment
         self.global_span  = global_span
-        self.synapse_df   = synapse_df   # if set, use synapse centroids for position
+        # Build O(1) lookup dict from synapse DataFrame if provided
+        if synapse_df is not None:
+            self.synapse_lookup = synapse_df.set_index('body_id').to_dict('index')
+        else:
+            self.synapse_lookup = None
 
         unique_labels     = sorted(self.df['type'].unique())
         self.label_to_idx = {label: i for i, label in enumerate(unique_labels)}
@@ -77,9 +81,9 @@ class OpticLobeDataset(Dataset):
                                        cache_dir=self.cache_dir,
                                        global_span=self.global_span)
 
-            if self.synapse_df is not None:
+            if self.synapse_lookup is not None:
                 # Synapse-based position: [post_centroid(3), pre_centroid(3)]
-                position = extract_synapse_position(row['body_id'], self.synapse_df)
+                position = extract_synapse_position(row['body_id'], self.synapse_lookup)
             else:
                 # Skeleton-based position: [soma(3), terminal_centroid(3)]
                 soma     = extract_soma_position(swc_path,     cache_dir=self.cache_dir,
@@ -209,7 +213,7 @@ def prepare_optic_lobe_data(dataset="neuprint",
             pos_dataset=cfg["pos_dataset"],
             augment=augment,
             global_span=cfg["global_span"],
-            synapse_df=synapse_df,
+            synapse_df=synapse_df,   # dict conversion happens inside __init__
         )
         ds.label_to_idx = label_to_idx
         ds.idx_to_label = {i: l for l, i in label_to_idx.items()}

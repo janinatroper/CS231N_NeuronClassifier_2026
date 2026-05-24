@@ -26,6 +26,7 @@ python3 -u train_optic_lobe_cv.py \
   --dataset neuprint \
   --model all \
   --no-limit \
-  --epochs 30 \
+  --epochs 40 \
   --synapse-csv $SYN_CSV \
+  --shuffle-control \
   --out-dir $OAK_RESULTS

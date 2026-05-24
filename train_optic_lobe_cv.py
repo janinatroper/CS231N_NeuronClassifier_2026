@@ -25,6 +25,7 @@ import torch.optim as optim
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.metrics import (f1_score, balanced_accuracy_score, accuracy_score,
@@ -126,21 +127,30 @@ def compute_metrics(targets, preds, probs, class_names):
     n_classes   = len(class_names)
     targets_bin = label_binarize(targets, classes=list(range(n_classes)))
     try:
-        auc = roc_auc_score(targets_bin, probs, average='macro', multi_class='ovr')
+        auc_macro = roc_auc_score(targets_bin, probs, average='macro', multi_class='ovr')
     except ValueError:
-        auc = float('nan')
+        auc_macro = float('nan')
+    try:
+        auc_micro = roc_auc_score(targets_bin, probs, average='micro', multi_class='ovr')
+    except ValueError:
+        auc_micro = float('nan')
     return {
-        'acc':          accuracy_score(targets, preds),
-        'bal_acc':      balanced_accuracy_score(targets, preds),
-        'macro_f1':     f1_score(targets, preds, average='macro',    zero_division=0),
-        'weighted_f1':  f1_score(targets, preds, average='weighted', zero_division=0),
-        'macro_p':      precision_score(targets, preds, average='macro', zero_division=0),
-        'macro_r':      recall_score(targets,    preds, average='macro', zero_division=0),
-        'auc_roc':      auc,
+        'acc':           accuracy_score(targets, preds),
+        'bal_acc':       balanced_accuracy_score(targets, preds),
+        'macro_f1':      f1_score(targets, preds, average='macro',    zero_division=0),
+        'weighted_f1':   f1_score(targets, preds, average='weighted', zero_division=0),
+        'macro_p':       precision_score(targets, preds, average='macro', zero_division=0),
+        'macro_r':       recall_score(targets,    preds, average='macro', zero_division=0),
+        'auc_roc':       auc_macro,
+        'auc_roc_micro': auc_micro,
         'report':       classification_report(targets, preds,
                                               labels=list(range(n_classes)),
                                               target_names=class_names,
                                               zero_division=0, digits=4),
+        'report_dict':  classification_report(targets, preds,
+                                              labels=list(range(n_classes)),
+                                              target_names=class_names,
+                                              zero_division=0, output_dict=True),
         'confusion_matrix': confusion_matrix(targets, preds).tolist(),
     }
 
@@ -169,6 +179,136 @@ def save_confusion_matrix(targets, preds, class_names, save_path, title=""):
     plt.tight_layout()
     plt.savefig(save_path, dpi=150, bbox_inches='tight')
     plt.close()
+
+
+# ── Per-class F1 plots ───────────────────────────────────────────────────────
+
+def save_per_class_f1(report_dict, class_names, train_counts, out_dir, model_type):
+    skips = {'accuracy', 'macro avg', 'weighted avg'}
+    classes  = [c for c in class_names if c not in skips and c in report_dict]
+    f1s      = np.array([report_dict[c]['f1-score'] for c in classes])
+    counts   = np.array([train_counts.get(c, 0)     for c in classes])
+
+    order    = np.argsort(f1s)
+    classes  = [classes[i] for i in order]
+    f1s      = f1s[order]
+    counts   = counts[order]
+
+    # ── Plot 1: sorted bar chart of per-class F1 ──────────────────────────────
+    fig, ax = plt.subplots(figsize=(14, max(6, len(classes) * 0.28)))
+    y = np.arange(len(classes))
+    ax.barh(y, f1s, color='steelblue', alpha=0.8)
+    ax.axvline(np.mean(f1s), color='tomato', linestyle='--', linewidth=1.2,
+               label=f'Mean F1 = {np.mean(f1s):.3f}')
+    ax.set_yticks(y); ax.set_yticklabels(classes, fontsize=7)
+    ax.set_xlabel('F1 Score'); ax.set_xlim(0, 1.05)
+    ax.set_title(f'{model_type} — Per-Class F1 (Test Set, sorted)', fontsize=11)
+    ax.legend(); ax.grid(True, alpha=0.2, axis='x')
+    plt.tight_layout()
+    path1 = os.path.join(out_dir, f'{model_type}_per_class_f1.png')
+    plt.savefig(path1, dpi=150, bbox_inches='tight')
+    plt.close()
+    print(f"  Per-class F1      : {path1}")
+
+    # ── Plot 2: same bars colored by training sample count ────────────────────
+    norm    = plt.Normalize(vmin=counts.min(), vmax=counts.max())
+    cmap    = plt.cm.YlOrRd
+    colors  = cmap(norm(counts))
+
+    fig, ax = plt.subplots(figsize=(14, max(6, len(classes) * 0.28)))
+    bars = ax.barh(y, f1s, color=colors, alpha=0.9)
+    ax.axvline(np.mean(f1s), color='black', linestyle='--', linewidth=1.2,
+               label=f'Mean F1 = {np.mean(f1s):.3f}')
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+    sm.set_array([])
+    plt.colorbar(sm, ax=ax, label='Training samples per class')
+    ax.set_yticks(y); ax.set_yticklabels(classes, fontsize=7)
+    ax.set_xlabel('F1 Score'); ax.set_xlim(0, 1.05)
+    ax.set_title(f'{model_type} — Per-Class F1 Colored by Training Count', fontsize=11)
+    ax.legend(); ax.grid(True, alpha=0.2, axis='x')
+    plt.tight_layout()
+    path2 = os.path.join(out_dir, f'{model_type}_per_class_f1_by_count.png')
+    plt.savefig(path2, dpi=150, bbox_inches='tight')
+    plt.close()
+    print(f"  F1 by train count : {path2}")
+
+
+# ── Delta F1 plot: shape+pos vs shape_only ───────────────────────────────────
+
+def save_delta_f1_plot(report_dict_shape, report_dict_pos, out_dir):
+    """
+    Horizontal bar chart of F1(shape+pos) - F1(shape_only) per class.
+    Positive = position helps, negative = position hurts.
+    Saved to {out_dir}/delta_f1.png.
+    """
+    skip = {'accuracy', 'macro avg', 'weighted avg', 'micro avg', 'samples avg'}
+    f1_shape = {k: v['f1-score'] for k, v in report_dict_shape.items()
+                if k not in skip and isinstance(v, dict)}
+    f1_pos   = {k: v['f1-score'] for k, v in report_dict_pos.items()
+                if k not in skip and isinstance(v, dict)}
+
+    common = sorted(set(f1_shape) & set(f1_pos))
+    if not common:
+        print("  [delta F1] No common classes found — skipping plot.")
+        return
+
+    deltas     = {c: f1_pos[c] - f1_shape[c] for c in common}
+    sorted_cls = sorted(deltas, key=lambda c: deltas[c])
+    delta_vals = [deltas[c] for c in sorted_cls]
+
+    n     = len(sorted_cls)
+    fig_h = max(8, n * 0.32)
+    fig, ax = plt.subplots(figsize=(10, fig_h))
+
+    colors = ['#d73027' if d < 0 else '#4393c3' if d < 0.05
+              else '#2166ac' for d in delta_vals]
+    bars = ax.barh(range(n), delta_vals, color=colors, edgecolor='white',
+                   linewidth=0.4, height=0.75)
+
+    for i, (bar, val) in enumerate(zip(bars, delta_vals)):
+        x_pos = val + (0.002 if val >= 0 else -0.002)
+        ha    = 'left' if val >= 0 else 'right'
+        ax.text(x_pos, i, f'{val:+.3f}', va='center', ha=ha,
+                fontsize=7.5, color='#222222')
+
+    ax.set_yticks(range(n))
+    ax.set_yticklabels(sorted_cls, fontsize=9)
+    ax.axvline(0, color='black', linewidth=0.8, linestyle='-')
+    ax.set_xlabel('Delta F1  (shape+position - shape only)', fontsize=12)
+    ax.set_title('Per-class F1 improvement from adding synapse position\n'
+                 'shape+pos vs shape only  |  neuPrint optic lobe',
+                 fontsize=12, fontweight='bold', pad=12)
+    ax.grid(axis='x', alpha=0.3, linestyle='--')
+    ax.set_xlim(min(delta_vals) - 0.08, max(delta_vals) + 0.08)
+
+    pos_patch = mpatches.Patch(color='#2166ac', label='position helps (large)')
+    sml_patch = mpatches.Patch(color='#4393c3', label='position helps (small)')
+    neg_patch = mpatches.Patch(color='#d73027', label='position hurts')
+    ax.legend(handles=[pos_patch, sml_patch, neg_patch],
+              loc='lower right', fontsize=9, framealpha=0.8)
+
+    n_pos  = sum(1 for d in delta_vals if d > 0)
+    n_neg  = sum(1 for d in delta_vals if d < 0)
+    mean_d = np.mean(delta_vals)
+    ax.text(0.01, 0.99,
+            f'{n_pos}/{n} types improved  |  {n_neg}/{n} hurt  |  mean delta {mean_d:+.3f}',
+            transform=ax.transAxes, va='top', ha='left', fontsize=9, color='#444444',
+            bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8))
+
+    plt.tight_layout()
+    out_path = os.path.join(out_dir, 'delta_f1.png')
+    plt.savefig(out_path, dpi=180, bbox_inches='tight')
+    plt.close()
+    print(f"  Delta F1 plot     : {out_path}")
+
+    print(f"\n  Top 10 types where position helps most:")
+    for c in reversed(sorted_cls[-10:]):
+        print(f"    {c:<20s}  {f1_shape[c]:.3f} -> {f1_pos[c]:.3f}  (delta {deltas[c]:+.3f})")
+    losers = [c for c in sorted_cls[:5] if deltas[c] < 0]
+    if losers:
+        print(f"  Types where position hurts:")
+        for c in losers:
+            print(f"    {c:<20s}  {f1_shape[c]:.3f} -> {f1_pos[c]:.3f}  (delta {deltas[c]:+.3f})")
 
 
 # ── CV summary plot ───────────────────────────────────────────────────────────
@@ -249,6 +389,123 @@ def retrain_on_dev(model_type, dev_loader, class_weights, num_classes, device, e
     return model
 
 
+# ── Shuffle-label control ────────────────────────────────────────────────────
+
+def run_shuffle_control(model_type, dev_df, test_df, cfg, label_to_idx,
+                        synapse_df, unique_labels, num_classes, device,
+                        epochs, batch_size, out_dir):
+    """
+    Permute labels randomly, train one fold for `epochs` epochs, evaluate on
+    shuffled test set.  Should achieve ~chance performance (1/N ≈ 2.6% for 38
+    classes).  Any result meaningfully above chance indicates a data-leak.
+    """
+    rng = np.random.default_rng(seed=0)
+
+    # Shuffle labels within dev and test independently (preserves marginal dist)
+    shuf_dev  = dev_df.copy()
+    shuf_test = test_df.copy()
+    shuf_dev['type']  = rng.permutation(shuf_dev['type'].values)
+    shuf_test['type'] = rng.permutation(shuf_test['type'].values)
+
+    # One fold: 80/20 split of shuffled dev (no CV needed for a sanity check)
+    from sklearn.model_selection import train_test_split as tts
+    shuf_train, shuf_val = tts(shuf_dev, test_size=0.2, random_state=0)
+
+    cw           = class_weights_from_df(shuf_train, unique_labels, device)
+    train_loader = make_loader(shuf_train, cfg, label_to_idx, synapse_df, batch_size, augment=True)
+    val_loader   = make_loader(shuf_val,   cfg, label_to_idx, synapse_df, batch_size, augment=False)
+    test_loader  = make_loader(shuf_test,  cfg, label_to_idx, synapse_df, batch_size, augment=False)
+
+    model     = make_model(model_type, num_classes, device)
+    criterion = nn.CrossEntropyLoss(weight=cw, label_smoothing=0.1)
+    optimizer = optim.AdamW(model.parameters(), lr=3e-4, weight_decay=1e-4)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+
+    print(f"\n  [shuffle control] Training {model_type} on permuted labels "
+          f"({epochs} epochs)...")
+    for epoch in range(1, epochs + 1):
+        tr_loss, tr_f1, _, _, _, _ = run_epoch(model, train_loader, criterion,
+                                               optimizer, device, model_type, True)
+        vl_loss, vl_f1, _, _, _, _ = run_epoch(model, val_loader, criterion,
+                                               None, device, model_type, False)
+        scheduler.step()
+        print(f"    Ep {epoch:02d} | Tr Loss {tr_loss:.3f} F1 {tr_f1:.3f} | "
+              f"Val Loss {vl_loss:.3f} F1 {vl_f1:.3f}")
+
+    model.eval()
+    preds_all, targets_all, probs_all = [], [], []
+    with torch.no_grad():
+        for voxels, pos, labels in tqdm(test_loader, leave=False, desc="shuf "):
+            voxels = voxels.to(device); pos = pos.to(device)
+            if model_type == "shape_only":
+                out = model(voxels)
+            elif model_type == "pos_only":
+                out = model(pos)
+            else:
+                out = model(voxels, pos)
+            probs_all.extend(torch.softmax(out, 1).cpu().numpy())
+            preds_all.extend(torch.argmax(out, 1).cpu().numpy())
+            targets_all.extend(labels.numpy())
+
+    class_names = [l for l in unique_labels]
+    shuf_metrics = compute_metrics(np.array(targets_all), np.array(preds_all),
+                                   np.array(probs_all), class_names)
+
+    print(f"\n  [shuffle control] RESULTS ({model_type}) — should be near chance "
+          f"(1/{num_classes} = {1/num_classes:.3f})")
+    print(f"  Accuracy          : {shuf_metrics['acc']:.4f}")
+    print(f"  Macro F1          : {shuf_metrics['macro_f1']:.4f}")
+    print(f"  Balanced Accuracy : {shuf_metrics['bal_acc']:.4f}")
+    print(f"  AUC-ROC (macro)   : {shuf_metrics['auc_roc']:.4f}")
+
+    path = os.path.join(out_dir, f"{model_type}_shuffle_control_metrics.txt")
+    with open(path, 'w') as f:
+        f.write(f"SHUFFLE-LABEL CONTROL — {model_type}\n")
+        f.write(f"Labels randomly permuted; inputs unchanged.\n")
+        f.write(f"Chance level: 1/{num_classes} = {1/num_classes:.4f}\n")
+        f.write("=" * 60 + "\n")
+        f.write(f"  Accuracy          : {shuf_metrics['acc']:.4f}\n")
+        f.write(f"  Balanced Accuracy : {shuf_metrics['bal_acc']:.4f}\n")
+        f.write(f"  Macro F1          : {shuf_metrics['macro_f1']:.4f}\n")
+        f.write(f"  AUC-ROC (macro)   : {shuf_metrics['auc_roc']:.4f}\n")
+        f.write(f"  AUC-ROC (micro)   : {shuf_metrics['auc_roc_micro']:.4f}\n")
+    print(f"  Shuffle metrics   : {path}")
+
+    return shuf_metrics
+
+
+def save_shuffle_comparison_plot(real_metrics, shuf_metrics, model_type,
+                                 num_classes, out_dir):
+    metrics  = ['acc', 'macro_f1', 'bal_acc', 'auc_roc']
+    labels   = ['Accuracy', 'Macro F1', 'Balanced Acc', 'AUC-ROC\n(macro)']
+    real_vals = [real_metrics[m] for m in metrics]
+    shuf_vals = [shuf_metrics[m] for m in metrics]
+    chance    = 1.0 / num_classes
+
+    x   = np.arange(len(metrics))
+    w   = 0.35
+    fig, ax = plt.subplots(figsize=(9, 5))
+    ax.bar(x - w/2, real_vals, w, label='Real labels',    color='steelblue', alpha=0.85)
+    ax.bar(x + w/2, shuf_vals, w, label='Shuffled labels', color='tomato',   alpha=0.85)
+    ax.axhline(chance, color='black', linestyle='--', linewidth=1,
+               label=f'Chance (1/{num_classes} = {chance:.3f})')
+
+    for i, (rv, sv) in enumerate(zip(real_vals, shuf_vals)):
+        ax.text(i - w/2, rv + 0.01, f'{rv:.3f}', ha='center', va='bottom', fontsize=8)
+        ax.text(i + w/2, sv + 0.01, f'{sv:.3f}', ha='center', va='bottom', fontsize=8)
+
+    ax.set_xticks(x); ax.set_xticklabels(labels)
+    ax.set_ylim(0, 1.1)
+    ax.set_ylabel('Score')
+    ax.set_title(f'{model_type} — Real vs Shuffle-Label Control', fontsize=11)
+    ax.legend(); ax.grid(True, alpha=0.2, axis='y')
+    plt.tight_layout()
+    path = os.path.join(out_dir, f'{model_type}_shuffle_comparison.png')
+    plt.savefig(path, dpi=150, bbox_inches='tight')
+    plt.close()
+    print(f"  Shuffle plot      : {path}")
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
@@ -263,6 +520,8 @@ def main():
     p.add_argument("--no-limit",     action="store_true")
     p.add_argument("--limit",        type=int, default=2000)
     p.add_argument("--out-dir",      default="logs_cv")
+    p.add_argument("--shuffle-control", action="store_true",
+                   help="Run shuffle-label sanity check after each model")
     args = p.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -309,11 +568,44 @@ def main():
     print(f"\nDev set : {len(dev_df)} neurons (90%) — used for CV + final training")
     print(f"Test set: {len(test_df)} neurons (10%) — held out, evaluated once at the end")
 
+    # ── Per-class N audit ─────────────────────────────────────────────────────
+    kf_audit = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    train_idx_f1, val_idx_f1 = next(iter(kf_audit.split(dev_df, dev_df['type'])))
+    train_f1 = dev_df.iloc[train_idx_f1]['type'].value_counts()
+    val_f1   = dev_df.iloc[val_idx_f1 ]['type'].value_counts()
+    test_vc  = test_df['type'].value_counts()
+
+    header = f"{'Class':<20} {'N_train(fold1)':>14} {'N_val(fold1)':>13} {'N_test':>8} {'N_total':>9}"
+    sep    = "-" * 68
+    rows   = []
+    for cls in unique_labels:
+        n_tr  = train_f1.get(cls, 0)
+        n_val = val_f1.get(cls, 0)
+        n_te  = test_vc.get(cls, 0)
+        rows.append(f"  {cls:<18} {n_tr:>14} {n_val:>13} {n_te:>8} {n_tr+n_val+n_te:>9}")
+    total_row = f"  {'TOTAL':<18} {train_f1.sum():>14} {val_f1.sum():>13} {test_vc.sum():>8} {len(df):>9}"
+
+    print(f"\n{header}\n{sep}")
+    for r in rows:
+        print(r)
+    print(total_row)
+
+    audit_path = os.path.join(args.out_dir, "per_class_n_audit.txt")
+    with open(audit_path, 'w') as f:
+        f.write(f"Dataset : {args.dataset.upper()}\n")
+        f.write(f"N_train/N_val = fold 1 of 5-fold CV (representative; all folds stratified)\n\n")
+        f.write(f"{header}\n{sep}\n")
+        for r in rows:
+            f.write(r + "\n")
+        f.write(total_row + "\n")
+    print(f"\n  Per-class N audit : {audit_path}")
+
     models_to_run = (["shape_only", "pos_only", "shape_pos"]
                      if args.model == "all" else [args.model])
 
     # Summary lines collected for final output file
-    summary_lines = []
+    summary_lines  = []
+    all_report_dicts = {}   # {model_type: report_dict} — used for delta F1 plot
 
     for model_type in models_to_run:
         print(f"\n{'='*65}")
@@ -411,12 +703,14 @@ def main():
 
         test_metrics = compute_metrics(np.array(targets_all), np.array(preds_all),
                                        np.array(probs_all), class_names)
+        all_report_dicts[model_type] = test_metrics['report_dict']
 
         print(f"\n  ── FINAL TEST RESULTS ({model_type}) ──────────────────────")
         print(f"  Accuracy          : {test_metrics['acc']:.4f}")
         print(f"  Macro F1          : {test_metrics['macro_f1']:.4f}")
         print(f"  Balanced Accuracy : {test_metrics['bal_acc']:.4f}")
-        print(f"  AUC-ROC           : {test_metrics['auc_roc']:.4f}")
+        print(f"  AUC-ROC (macro)   : {test_metrics['auc_roc']:.4f}")
+        print(f"  AUC-ROC (micro)   : {test_metrics['auc_roc_micro']:.4f}")
 
         # Save test metrics
         test_path = os.path.join(args.out_dir, f"{model_type}_test_metrics.txt")
@@ -433,10 +727,21 @@ def main():
             f.write(f"  Weighted F1       : {test_metrics['weighted_f1']:.4f}\n")
             f.write(f"  Macro Precision   : {test_metrics['macro_p']:.4f}\n")
             f.write(f"  Macro Recall      : {test_metrics['macro_r']:.4f}\n")
-            f.write(f"  AUC-ROC           : {test_metrics['auc_roc']:.4f}\n")
+            f.write(f"  AUC-ROC (macro)   : {test_metrics['auc_roc']:.4f}\n")
+            f.write(f"  AUC-ROC (micro)   : {test_metrics['auc_roc_micro']:.4f}\n")
             f.write("\nPER-CLASS METRICS\n" + "=" * 60 + "\n")
             f.write(test_metrics['report'])
         print(f"  Test metrics saved: {test_path}")
+
+        # Save final model weights
+        weights_path = os.path.join(args.out_dir, f"{model_type}_final_model.pt")
+        torch.save(final_model.state_dict(), weights_path)
+        print(f"  Model weights     : {weights_path}")
+
+        # Per-class F1 plots
+        train_counts = dev_df['type'].value_counts().to_dict()
+        save_per_class_f1(test_metrics['report_dict'], class_names,
+                          train_counts, args.out_dir, model_type)
 
         # Confusion matrix
         cm_path = os.path.join(args.out_dir, f"{model_type}_confusion_matrix.png")
@@ -445,11 +750,29 @@ def main():
                               title=f"{model_type} — Test Set Confusion Matrix")
         print(f"  Confusion matrix  : {cm_path}")
 
+        # ── Shuffle-label control ─────────────────────────────────────────────
+        if args.shuffle_control:
+            shuf_metrics = run_shuffle_control(
+                model_type, dev_df, test_df, cfg, label_to_idx, synapse_df,
+                unique_labels, num_classes, device,
+                mean_best_epoch, args.batch, args.out_dir)
+            save_shuffle_comparison_plot(test_metrics, shuf_metrics,
+                                         model_type, num_classes, args.out_dir)
+
         summary_lines.append(f"\n{model_type.upper()} — Final Test (retrained on 90% dev, {mean_best_epoch} epochs)")
         summary_lines.append(f"  Accuracy   : {test_metrics['acc']:.4f}")
         summary_lines.append(f"  Macro F1   : {test_metrics['macro_f1']:.4f}")
         summary_lines.append(f"  Bal Acc    : {test_metrics['bal_acc']:.4f}")
         summary_lines.append(f"  AUC-ROC    : {test_metrics['auc_roc']:.4f}")
+
+    # ── Delta F1 plot (shape+pos vs shape_only) ───────────────────────────────
+    if 'shape_only' in all_report_dicts and 'shape_pos' in all_report_dicts:
+        print(f"\n{'='*65}")
+        print("  DELTA F1 PLOT (shape+pos vs shape_only)")
+        print(f"{'='*65}")
+        save_delta_f1_plot(all_report_dicts['shape_only'],
+                           all_report_dicts['shape_pos'],
+                           args.out_dir)
 
     # ── Final summary file ────────────────────────────────────────────────────
     summary_path = os.path.join(args.out_dir, 'cv_summary.txt')
