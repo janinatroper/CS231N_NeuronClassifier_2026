@@ -650,7 +650,7 @@ def main():
                 f.write(f"Model: {model_type} | Fold {fold_idx+1}/5 | Best epoch: {best_epoch}\n")
                 f.write("=" * 60 + "\n")
                 for k, v in metrics.items():
-                    if k not in ('report', 'confusion_matrix'):
+                    if k not in ('report', 'report_dict', 'confusion_matrix'):
                         f.write(f"  {k:<20s}: {v:.4f}\n")
                 f.write("\nPER-CLASS METRICS\n" + "=" * 60 + "\n")
                 f.write(metrics['report'])
@@ -733,9 +733,17 @@ def main():
             f.write(test_metrics['report'])
         print(f"  Test metrics saved: {test_path}")
 
-        # Save final model weights
+        # Save final model weights + label mapping (needed for inference on new datasets)
         weights_path = os.path.join(args.out_dir, f"{model_type}_final_model.pt")
-        torch.save(final_model.state_dict(), weights_path)
+        torch.save({
+            'model_state':  final_model.state_dict(),
+            'label_to_idx': label_to_idx,
+            'class_names':  class_names,
+            'num_classes':  num_classes,
+            'dataset':      args.dataset,
+            'epochs':       mean_best_epoch,
+            'model_type':   model_type,
+        }, weights_path)
         print(f"  Model weights     : {weights_path}")
 
         # Per-class F1 plots
