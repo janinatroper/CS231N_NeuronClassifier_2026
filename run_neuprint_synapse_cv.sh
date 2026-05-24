@@ -13,7 +13,7 @@ module load py-pytorch/2.4.1_py312
 pip install matplotlib scikit-learn neuprint-python --quiet
 cd ~/NeuronClassifier
 
-OAK_RESULTS=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results_synapse_cv5
+OAK_RESULTS=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results_cv5_40ep_$(date +%Y%m%d)
 SYN_CSV=neuprint_synapse_positions.csv
 mkdir -p $OAK_RESULTS
 
