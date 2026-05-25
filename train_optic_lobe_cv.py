@@ -155,6 +155,54 @@ def compute_metrics(targets, preds, probs, class_names):
     }
 
 
+# ── Bootstrap CI on test-set metrics ─────────────────────────────────────────
+
+def bootstrap_ci(targets, preds, probs, class_names, n_boot=1000, ci=95, seed=42):
+    """
+    Resample (targets, preds, probs) with replacement n_boot times.
+    Returns {metric: {mean, ci_low, ci_high}} at the given CI level.
+    """
+    rng      = np.random.default_rng(seed)
+    n        = len(targets)
+    alpha    = (100 - ci) / 2          # e.g. 2.5 for 95% CI
+    n_cls    = len(class_names)
+    targets  = np.array(targets)
+    preds    = np.array(preds)
+    probs    = np.array(probs)
+
+    boot_metrics = {m: [] for m in
+                    ['macro_f1', 'weighted_f1', 'acc', 'bal_acc', 'auc_roc']}
+
+    for _ in range(n_boot):
+        idx      = rng.integers(0, n, size=n)
+        t_b, p_b, pr_b = targets[idx], preds[idx], probs[idx]
+
+        boot_metrics['macro_f1'].append(
+            f1_score(t_b, p_b, average='macro', zero_division=0))
+        boot_metrics['weighted_f1'].append(
+            f1_score(t_b, p_b, average='weighted', zero_division=0))
+        boot_metrics['acc'].append(accuracy_score(t_b, p_b))
+        boot_metrics['bal_acc'].append(balanced_accuracy_score(t_b, p_b))
+        try:
+            t_bin = label_binarize(t_b, classes=list(range(n_cls)))
+            boot_metrics['auc_roc'].append(
+                roc_auc_score(t_bin, pr_b, average='macro', multi_class='ovr'))
+        except ValueError:
+            boot_metrics['auc_roc'].append(float('nan'))
+
+    result = {}
+    for metric, vals in boot_metrics.items():
+        arr = np.array(vals)
+        result[metric] = {
+            'mean':    float(np.nanmean(arr)),
+            'ci_low':  float(np.nanpercentile(arr, alpha)),
+            'ci_high': float(np.nanpercentile(arr, 100 - alpha)),
+            'ci':      ci,
+            'n_boot':  n_boot,
+        }
+    return result
+
+
 # ── Confusion matrix plot ─────────────────────────────────────────────────────
 
 def save_confusion_matrix(targets, preds, class_names, save_path, title=""):
@@ -705,11 +753,20 @@ def main():
                                        np.array(probs_all), class_names)
         all_report_dicts[model_type] = test_metrics['report_dict']
 
+        # Bootstrap 95% CI on test-set metrics
+        print(f"  Computing bootstrap CI (1000 resamples)...")
+        boot = bootstrap_ci(np.array(targets_all), np.array(preds_all),
+                            np.array(probs_all), class_names, n_boot=1000)
+
         print(f"\n  ── FINAL TEST RESULTS ({model_type}) ──────────────────────")
-        print(f"  Accuracy          : {test_metrics['acc']:.4f}")
-        print(f"  Macro F1          : {test_metrics['macro_f1']:.4f}")
-        print(f"  Balanced Accuracy : {test_metrics['bal_acc']:.4f}")
-        print(f"  AUC-ROC (macro)   : {test_metrics['auc_roc']:.4f}")
+        print(f"  Accuracy          : {test_metrics['acc']:.4f}  "
+              f"[{boot['acc']['ci_low']:.4f}, {boot['acc']['ci_high']:.4f}]")
+        print(f"  Macro F1          : {test_metrics['macro_f1']:.4f}  "
+              f"[{boot['macro_f1']['ci_low']:.4f}, {boot['macro_f1']['ci_high']:.4f}]")
+        print(f"  Balanced Accuracy : {test_metrics['bal_acc']:.4f}  "
+              f"[{boot['bal_acc']['ci_low']:.4f}, {boot['bal_acc']['ci_high']:.4f}]")
+        print(f"  AUC-ROC (macro)   : {test_metrics['auc_roc']:.4f}  "
+              f"[{boot['auc_roc']['ci_low']:.4f}, {boot['auc_roc']['ci_high']:.4f}]")
         print(f"  AUC-ROC (micro)   : {test_metrics['auc_roc_micro']:.4f}")
 
         # Save test metrics
@@ -720,18 +777,33 @@ def main():
             f.write(f"Epochs trained: {mean_best_epoch} (mean best from 5-fold CV)\n")
             f.write(f"Test set: 10% held-out ({len(test_df)} neurons)\n")
             f.write("=" * 60 + "\n")
-            f.write("FINAL TEST METRICS\n" + "=" * 60 + "\n")
-            f.write(f"  Accuracy          : {test_metrics['acc']:.4f}\n")
-            f.write(f"  Balanced Accuracy : {test_metrics['bal_acc']:.4f}\n")
-            f.write(f"  Macro F1          : {test_metrics['macro_f1']:.4f}\n")
-            f.write(f"  Weighted F1       : {test_metrics['weighted_f1']:.4f}\n")
+            f.write("FINAL TEST METRICS  [95% bootstrap CI, n=1000]\n" + "=" * 60 + "\n")
+            f.write(f"  Accuracy          : {test_metrics['acc']:.4f}"
+                    f"  [{boot['acc']['ci_low']:.4f}, {boot['acc']['ci_high']:.4f}]\n")
+            f.write(f"  Balanced Accuracy : {test_metrics['bal_acc']:.4f}"
+                    f"  [{boot['bal_acc']['ci_low']:.4f}, {boot['bal_acc']['ci_high']:.4f}]\n")
+            f.write(f"  Macro F1          : {test_metrics['macro_f1']:.4f}"
+                    f"  [{boot['macro_f1']['ci_low']:.4f}, {boot['macro_f1']['ci_high']:.4f}]\n")
+            f.write(f"  Weighted F1       : {test_metrics['weighted_f1']:.4f}"
+                    f"  [{boot['weighted_f1']['ci_low']:.4f}, {boot['weighted_f1']['ci_high']:.4f}]\n")
             f.write(f"  Macro Precision   : {test_metrics['macro_p']:.4f}\n")
             f.write(f"  Macro Recall      : {test_metrics['macro_r']:.4f}\n")
-            f.write(f"  AUC-ROC (macro)   : {test_metrics['auc_roc']:.4f}\n")
+            f.write(f"  AUC-ROC (macro)   : {test_metrics['auc_roc']:.4f}"
+                    f"  [{boot['auc_roc']['ci_low']:.4f}, {boot['auc_roc']['ci_high']:.4f}]\n")
             f.write(f"  AUC-ROC (micro)   : {test_metrics['auc_roc_micro']:.4f}\n")
             f.write("\nPER-CLASS METRICS\n" + "=" * 60 + "\n")
             f.write(test_metrics['report'])
         print(f"  Test metrics saved: {test_path}")
+
+        # Save bootstrap CIs as JSON for plotting
+        import json as _json
+        boot_all = getattr(main, '_boot_all', {})
+        boot_all[model_type] = boot
+        main._boot_all = boot_all
+        boot_path = os.path.join(args.out_dir, 'bootstrap_ci.json')
+        with open(boot_path, 'w') as _f:
+            _json.dump(boot_all, _f, indent=2)
+        print(f"  Bootstrap CI      : {boot_path}")
 
         # Save final model weights + label mapping (needed for inference on new datasets)
         weights_path = os.path.join(args.out_dir, f"{model_type}_final_model.pt")
@@ -751,12 +823,22 @@ def main():
         save_per_class_f1(test_metrics['report_dict'], class_names,
                           train_counts, args.out_dir, model_type)
 
-        # Confusion matrix
+        # Confusion matrix (PNG + raw .npy for analysis)
         cm_path = os.path.join(args.out_dir, f"{model_type}_confusion_matrix.png")
         save_confusion_matrix(np.array(targets_all), np.array(preds_all),
                               class_names, cm_path,
                               title=f"{model_type} — Test Set Confusion Matrix")
         print(f"  Confusion matrix  : {cm_path}")
+        cm_npy = confusion_matrix(np.array(targets_all), np.array(preds_all),
+                                  labels=list(range(num_classes)))
+        np.save(os.path.join(args.out_dir, f"{model_type}_confusion_matrix.npy"), cm_npy)
+        # Save class names once (same for all models)
+        import json as _json
+        cn_path = os.path.join(args.out_dir, 'class_names.json')
+        if not os.path.exists(cn_path):
+            with open(cn_path, 'w') as _f:
+                _json.dump(class_names, _f)
+            print(f"  Class names       : {cn_path}")
 
         # ── Shuffle-label control ─────────────────────────────────────────────
         if args.shuffle_control:
