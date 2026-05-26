@@ -159,6 +159,12 @@ _NEUPRINT_POST_SYN_SCALE = np.array([ 5144.7,  8826.7,  3919.1], dtype=np.float3
 _NEUPRINT_PRE_SYN_MEAN   = np.array([19403.6, 33397.9, 34772.9], dtype=np.float32)
 _NEUPRINT_PRE_SYN_SCALE  = np.array([ 5180.9,  8326.1,  4005.2], dtype=np.float32)
 
+# ── FlyWire synapse centroids (update after running compute_flywire_synapse_positions.py)
+_FLYWIRE_POST_SYN_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)   # PLACEHOLDER
+_FLYWIRE_POST_SYN_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)   # PLACEHOLDER
+_FLYWIRE_PRE_SYN_MEAN   = np.array([0.0, 0.0, 0.0], dtype=np.float32)   # PLACEHOLDER
+_FLYWIRE_PRE_SYN_SCALE  = np.array([1.0, 1.0, 1.0], dtype=np.float32)   # PLACEHOLDER
+
 
 # =============================================================================
 # POSITION EXTRACTION
@@ -253,27 +259,49 @@ def extract_terminal_position(file_path, cache_dir="voxel_cache",
 
 
 # =============================================================================
-# SYNAPSE-BASED POSITION (neuPrint only)
+# SYNAPSE-BASED POSITION (neuPrint and FlyWire)
 # =============================================================================
 
-def extract_synapse_position(body_id, synapse_lookup):
+# Per-dataset normalization stats used by extract_synapse_position
+_SYN_STATS = {
+    'neuprint': {
+        'post_mean':  _NEUPRINT_POST_SYN_MEAN,
+        'post_scale': _NEUPRINT_POST_SYN_SCALE,
+        'pre_mean':   _NEUPRINT_PRE_SYN_MEAN,
+        'pre_scale':  _NEUPRINT_PRE_SYN_SCALE,
+        'id_col':     'body_id',
+    },
+    'flywire': {
+        'post_mean':  _FLYWIRE_POST_SYN_MEAN,
+        'post_scale': _FLYWIRE_POST_SYN_SCALE,
+        'pre_mean':   _FLYWIRE_PRE_SYN_MEAN,
+        'pre_scale':  _FLYWIRE_PRE_SYN_SCALE,
+        'id_col':     'root_id',
+    },
+}
+
+
+def extract_synapse_position(neuron_id, synapse_lookup, dataset='neuprint'):
     """
     Returns a normalized 6-dim position vector from synapse centroids:
         [post_x, post_y, post_z,  pre_x, pre_y, pre_z]
     where post = input (postsynaptic) centroid, pre = output (presynaptic) centroid.
 
-    synapse_lookup : dict keyed by body_id (int) → {post_x, post_y, post_z, pre_x, pre_y, pre_z}
-                     Built from neuprint_synapse_positions.csv via .set_index('body_id').to_dict('index')
+    neuron_id      : body_id (neuPrint) or root_id (FlyWire)
+    synapse_lookup : dict keyed by neuron_id → {post_x, post_y, post_z, pre_x, pre_y, pre_z}
+                     Built from the synapse CSV via .set_index(id_col).to_dict('index')
+    dataset        : 'neuprint' or 'flywire' — selects normalization stats
     """
-    r = synapse_lookup.get(int(body_id))
+    stats = _SYN_STATS[dataset]
+    r = synapse_lookup.get(int(neuron_id) if dataset == 'neuprint' else str(neuron_id))
     if r is None:
         return np.zeros(6, dtype=np.float32)
 
     post = np.array([r['post_x'], r['post_y'], r['post_z']], dtype=np.float32)
     pre  = np.array([r['pre_x'],  r['pre_y'],  r['pre_z']],  dtype=np.float32)
 
-    post_norm = (post - _NEUPRINT_POST_SYN_MEAN)  / (_NEUPRINT_POST_SYN_SCALE  + 1e-8)
-    pre_norm  = (pre  - _NEUPRINT_PRE_SYN_MEAN)   / (_NEUPRINT_PRE_SYN_SCALE   + 1e-8)
+    post_norm = (post - stats['post_mean'])  / (stats['post_scale'] + 1e-8)
+    pre_norm  = (pre  - stats['pre_mean'])   / (stats['pre_scale']  + 1e-8)
 
     return np.concatenate([post_norm, pre_norm]).astype(np.float32)
 
