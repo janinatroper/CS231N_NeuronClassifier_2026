@@ -17,7 +17,7 @@ mkdir -p $OAK_RESULTS
 # Generate the CSV if it doesn't already exist
 if [ ! -f flywire_optic_lobe_neurons.csv ]; then
     echo "[setup] Generating flywire_optic_lobe_neurons.csv ..."
-    python3 make_optic_lobe_csv.py --dataset flywire --min-per-class 300
+    python3 setup/make_optic_lobe_csv.py --dataset flywire --min-per-class 300
 fi
 
 python3 -u train_optic_lobe_quick.py \

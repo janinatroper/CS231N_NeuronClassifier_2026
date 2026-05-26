@@ -3,13 +3,16 @@ Download SWC skeletons from neuPrint optic-lobe:v1.0.1 in parallel.
 
 Pipeline:
 1. Query all neuron types and count neurons per type
-2. Keep only types with >= 300 neurons
+2. Keep only types with >= MIN_PER_CLASS neurons (default: 100 to capture all thresholds)
 3. Fetch ALL neurons from those types
 4. Save ONLY SWC files
 5. Compute stats: number of skeleton points per type
 
-Run:
-    python download/download_skeletons_optic_lobe.py --num-workers 8
+Run (download all neurons needed for any threshold experiment):
+    python setup/download/download_optic_lobe.py --num-workers 8 --min-per-class 100
+
+Run (original behaviour, >=300 only):
+    python setup/download/download_optic_lobe.py --num-workers 8 --min-per-class 300
 """
 
 import argparse
@@ -111,10 +114,13 @@ def _download_one(row):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--num-workers", type=int, default=8)
-    p.add_argument("--limit-types", type=int, default=None,
+    p.add_argument("--num-workers",    type=int, default=8)
+    p.add_argument("--min-per-class",  type=int, default=100,
+                   help="Minimum neurons per type to download (default: 100). "
+                        "Set to 100 to fetch all neurons needed for any threshold experiment.")
+    p.add_argument("--limit-types",    type=int, default=None,
                    help="limit number of types for debugging")
-    p.add_argument("--limit-neurons", type=int, default=None,
+    p.add_argument("--limit-neurons",  type=int, default=None,
                    help="limit neurons total for debugging")
     args = p.parse_args()
 
@@ -124,9 +130,11 @@ def main():
     client = _make_client()
 
     # =========================
-    # STEP 1: LOAD MEDULLA TYPES AND FILTER TO >= 300 IN NEUPRINT
+    # STEP 1: LOAD MEDULLA TYPES AND FILTER TO >= MIN_PER_CLASS IN NEUPRINT
     # =========================
-    print("[step 1] loading medulla neuron types from medulla_neuron_list.csv...")
+    min_count = args.min_per_class
+    print(f"[step 1] loading medulla neuron types from medulla_neuron_list.csv ...")
+    print(f"[step 1] min-per-class threshold: {min_count}")
     medulla_types = pd.read_csv(MEDULLA_TYPES_CSV)["type"].tolist()
     print(f"[step 1] {len(medulla_types)} medulla types in CSV")
 
@@ -135,15 +143,15 @@ def main():
         MATCH (n:Neuron)
         WHERE exists(n.type) AND n.type IN {types_literal}
         WITH n.type AS type, count(n) AS num_neurons
-        WHERE num_neurons >= 300
+        WHERE num_neurons >= {min_count}
         RETURN type, num_neurons
         ORDER BY num_neurons DESC
     """, client=client)
 
     types = counts_df["type"].tolist()
-    print(f"[step 1] {len(types)} types have >= 300 neurons in neuPrint")
+    print(f"[step 1] {len(types)} types have >= {min_count} neurons in neuPrint")
     for _, row in counts_df.iterrows():
-        print(f"  {row['type']}: {row['num_neurons']}")
+        print(f"  {row['type']}: {row['num_neurons']} neurons")
 
     if args.limit_types:
         types = types[:args.limit_types]

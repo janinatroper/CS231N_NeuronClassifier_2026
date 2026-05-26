@@ -18,7 +18,7 @@ SYN_CSV=neuprint_synapse_positions.csv
 mkdir -p $OAK_RESULTS
 
 if [ ! -f "$SYN_CSV" ]; then
-    echo "[ERROR] $SYN_CSV not found. Run compute_synapse_positions.py first."
+    echo "[ERROR] $SYN_CSV not found. Run: python3 setup/compute_synapse_positions.py"
     exit 1
 fi
 

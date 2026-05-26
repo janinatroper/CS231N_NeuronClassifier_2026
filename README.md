@@ -41,12 +41,14 @@ NeuronClassifier/
 │   ├── plot_cv_from_log.py      # Fold-overlaid training curves from SLURM log
 │   ├── plot_per_class.py        # Per-class P/R/F1 table and plots
 │   ├── plot_delta_f1.py         # Delta F1: shape+pos vs shape_only per class
-│   └── plot_stats_analysis.py   # Paired t-test, Shapiro-Wilk, bootstrap CI
+│   ├── plot_stats_analysis.py   # Paired t-test, Shapiro-Wilk, bootstrap CI
+│   └── plot_threshold_comparison.py  # Compare shape+pos across min-per-class thresholds
 │
 ├── scripts/                     # SLURM job submission scripts
 │   ├── run_neuprint_synapse_cv.sh   # Main neuPrint 5-fold CV job (48h, GPU)
 │   ├── run_flywire_train.sh         # FlyWire training job (24h, GPU)
-│   └── run_neuprint_synapse_cv_test.sh  # Quick validation run (~15 min)
+│   ├── run_neuprint_synapse_cv_test.sh  # Quick validation run (~15 min)
+│   └── run_threshold_cv.sh          # Threshold sweep: shape+pos at min 300/200/100
 │
 ├── setup/                       # One-time data preparation (run before training)
 │   ├── compute_synapse_positions.py   # Query neuPrint API → synapse CSV
@@ -77,8 +79,14 @@ OAK_BASE = "/oak/stanford/groups/trc/data/Janina/MedullaClassifier"
 ### 3. Download skeletons (one-time)
 
 ```bash
+# Default: downloads all types with ≥300 neurons
 python setup/download/download_optic_lobe.py
+
+# For threshold experiment (100/200/300): download types with ≥100 neurons
+python setup/download/download_optic_lobe.py --min-per-class 100
 ```
+
+The `--min-per-class 100` run fetches all neurons needed for every threshold tier. Files that already exist are skipped, so re-running is safe.
 
 ### 4. Build neuron CSV
 
@@ -114,6 +122,17 @@ Runs 5-fold cross-validation on all 3 model variants with synapse position encod
 sbatch scripts/run_flywire_train.sh
 ```
 
+### Threshold experiment — shape+pos at different min-per-class
+
+Submits three jobs (one per threshold). Change `MIN_CLASS` at the top of the script before each `sbatch`:
+
+```bash
+# Edit MIN_CLASS=300 (or 200 or 100), then:
+sbatch scripts/run_threshold_cv.sh
+```
+
+Each run saves to a unique OAK folder (`results_shapepos_min{N}_YYYYMMDD`).
+
 ## Analysis
 
 After training completes, copy results to your local machine and run all analysis in one command:
@@ -137,6 +156,23 @@ This generates:
 - `stats_comparison.png` — bar chart with mean F1 ± std and significance brackets
 - `bootstrap_ci.png` — test-set point estimates with 95% CI
 - `stats_comparison.txt` — full statistical report
+
+### Threshold comparison (after running all 3 threshold jobs)
+
+```bash
+# Copy all three results folders from OAK, then:
+python analysis/plot_threshold_comparison.py \
+    --results-dirs ~/Desktop/results_min300 ~/Desktop/results_min200 ~/Desktop/results_min100 \
+    --thresholds 300 200 100 \
+    --out-dir ~/Desktop/threshold_comparison
+```
+
+Generates:
+- `threshold_macro_f1.png` — overall macro F1 bar chart across thresholds
+- `threshold_per_class_f1.png` — per-class F1 vs support scatter per threshold
+- `threshold_precision_recall.png` — precision vs recall scatter, colored by support
+- `threshold_worst_classes.png` — worst-performing classes across all thresholds
+- `threshold_per_class_table.csv` — spreadsheet with P/R/F1/support per class per threshold
 
 ## Statistical Validation
 

@@ -795,8 +795,14 @@ def main():
             f.write(test_metrics['report'])
         print(f"  Test metrics saved: {test_path}")
 
-        # Save bootstrap CIs as JSON for plotting
+        # Save per-class report as JSON (used by plot_threshold_comparison.py)
         import json as _json
+        rd_path = os.path.join(args.out_dir, f"{model_type}_per_class_report.json")
+        with open(rd_path, 'w') as _f:
+            _json.dump(test_metrics['report_dict'], _f, indent=2)
+        print(f"  Per-class report  → {rd_path}")
+
+        # Save bootstrap CIs as JSON for plotting
         boot_all = getattr(main, '_boot_all', {})
         boot_all[model_type] = boot
         main._boot_all = boot_all

@@ -27,7 +27,7 @@ DATASET_CSVS = {
 FLYWIRE_TYPE_CSV = "visual_neuron_types.csv"
 
 
-def build_neuprint_csv(skeleton_dir):
+def build_neuprint_csv(skeleton_dir, min_per_class=1):
     """neuPrint: parse type and body_id from filename ({safe_type}_{body_id}.swc)."""
     rows, skipped = [], []
     for fname in sorted(os.listdir(skeleton_dir)):
@@ -47,7 +47,15 @@ def build_neuprint_csv(skeleton_dir):
         rows.append({'type': cell_type, 'body_id': body_id, 'filename': fname})
     if skipped:
         print(f"  Skipped {len(skipped)} unparseable files: {skipped[:5]}")
-    return pd.DataFrame(rows)
+    df = pd.DataFrame(rows)
+    if min_per_class > 1:
+        counts = df['type'].value_counts()
+        kept   = counts[counts >= min_per_class].index
+        before = len(df)
+        df     = df[df['type'].isin(kept)].copy()
+        print(f"  min_per_class={min_per_class}: kept {len(kept)} types "
+              f"({before} → {len(df)} neurons)")
+    return df
 
 
 def build_flywire_csv(skeleton_dir, type_csv, min_per_class):
@@ -103,18 +111,20 @@ def main():
     p.add_argument("--type-csv",      default=FLYWIRE_TYPE_CSV,
                    help=f"FlyWire only: path to visual_neuron_types.csv (default: {FLYWIRE_TYPE_CSV})")
     p.add_argument("--min-per-class", type=int, default=300,
-                   help="FlyWire only: minimum neurons per type to include (default: 300)")
+                   help="Minimum neurons per type to include (default: 300). "
+                        "Applied to both neuPrint and FlyWire.")
     args = p.parse_args()
 
     skeleton_dir = args.skeleton_dir or DATASET_DIRS[args.dataset]
     out_csv      = args.out_csv      or DATASET_CSVS[args.dataset]
 
-    print(f"Dataset  : {args.dataset.upper()}")
-    print(f"Directory: {skeleton_dir}")
-    print(f"Output   : {out_csv}")
+    print(f"Dataset      : {args.dataset.upper()}")
+    print(f"Directory    : {skeleton_dir}")
+    print(f"Output       : {out_csv}")
+    print(f"Min per class: {args.min_per_class}")
 
     if args.dataset == "neuprint":
-        df = build_neuprint_csv(skeleton_dir)
+        df = build_neuprint_csv(skeleton_dir, args.min_per_class)
     else:
         df = build_flywire_csv(skeleton_dir, args.type_csv, args.min_per_class)
 

@@ -90,6 +90,50 @@ def run_stats(fold_f1, out_dir):
     lines = ["STATISTICAL COMPARISON — 5-Fold Paired Tests on Val Macro F1\n",
              "=" * 65 + "\n"]
 
+    # ── Levene's test for equality of variances ───────────────────────────────
+    if HAS_SCIPY and len(model_keys) >= 2:
+        groups = [np.array(fold_f1[k]) for k in model_keys]
+
+        # All models together
+        lev_stat, lev_p = stats.levene(*groups, center='median')
+        lev_line = (f"\n  Levene's test (all models, center=median):\n"
+                    f"    W={lev_stat:.4f},  p={lev_p:.2e}")
+        if lev_p > 0.05:
+            lev_line += "  (n.s.) — variances are homogeneous, t-test assumption holds\n"
+        else:
+            lev_line += "  * — variances differ; interpret paired t-test with care\n"
+        print(lev_line)
+        lines.append(lev_line)
+
+        # Each pair — Levene's
+        pair_lev_lines = "  Levene's test per pair (independence check only):\n"
+        for a_key, b_key in combinations(model_keys, 2):
+            a = np.array(fold_f1[a_key])
+            b = np.array(fold_f1[b_key])
+            w, p = stats.levene(a, b, center='median')
+            sig  = "(n.s.)" if p > 0.05 else "* variances differ"
+            pair_lev_lines += (f"    {a_key:<15s} vs {b_key:<15s}: "
+                               f"W={w:.4f}  p={p:.2e}  {sig}\n")
+        print(pair_lev_lines)
+        lines.append(pair_lev_lines)
+
+        # ── Shapiro-Wilk on differences (correct paired t-test assumption) ────
+        sw_lines = ("  Shapiro-Wilk on within-fold differences\n"
+                    "  (the actual assumption for paired t-test):\n")
+        for a_key, b_key in combinations(model_keys, 2):
+            a    = np.array(fold_f1[a_key])
+            b    = np.array(fold_f1[b_key])
+            diff = a - b
+            sw_stat, sw_p = stats.shapiro(diff)
+            if sw_p > 0.05:
+                interp = "(n.s.) — differences are normal, paired t-test valid"
+            else:
+                interp = "* — differences not normal; prefer Wilcoxon signed-rank"
+            sw_lines += (f"    {a_key:<15s} vs {b_key:<15s}: "
+                         f"W={sw_stat:.4f}  p={sw_p:.2e}  {interp}\n")
+        print(sw_lines)
+        lines.append(sw_lines)
+
     rows = []  # (a_key, b_key, mean_diff, t_p, cohen_d)
     for a_key, b_key in combinations(model_keys, 2):
         a = np.array(fold_f1[a_key])

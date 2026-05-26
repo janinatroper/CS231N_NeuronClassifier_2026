@@ -124,11 +124,103 @@ def plot_prec_rec_f1(model_key, per_class, out_dir):
     plt.close()
     print(f"Saved: {path}")
 
+# ── Table output ─────────────────────────────────────────────────────────────
+
+def save_tables(models, out_dir):
+    """Save a CSV and a pretty-printed text table of P/R/F1 per class per model."""
+    # Collect all class names across all models
+    all_classes = sorted(set(c for m in models.values() for c in m.keys()))
+    model_keys  = list(models.keys())
+
+    # ── CSV ──────────────────────────────────────────────────────────────────
+    csv_path = os.path.join(out_dir, 'per_class_metrics_table.csv')
+    with open(csv_path, 'w') as f:
+        # Header
+        header = ['class']
+        for mk in model_keys:
+            header += [f'{mk}_precision', f'{mk}_recall', f'{mk}_f1']
+        header += ['support']
+        f.write(','.join(header) + '\n')
+
+        for cls in all_classes:
+            row = [cls]
+            sup = 0
+            for mk in model_keys:
+                d = models[mk].get(cls, {})
+                row += [f"{d.get('precision', 0):.4f}",
+                        f"{d.get('recall',    0):.4f}",
+                        f"{d.get('f1',        0):.4f}"]
+                if d.get('support', 0):
+                    sup = d['support']
+            row.append(str(sup))
+            f.write(','.join(row) + '\n')
+    print(f"Saved: {csv_path}")
+
+    # ── Text table ────────────────────────────────────────────────────────────
+    txt_path = os.path.join(out_dir, 'per_class_metrics_table.txt')
+    col_w = 10
+    with open(txt_path, 'w') as f:
+        # Header
+        f.write(f"{'Class':<22}")
+        for mk in model_keys:
+            label = mk.replace('_', '+') if mk == 'shape_pos' else mk.replace('_', ' ')
+            f.write(f"  {label.center(col_w*3 + 4)}")
+        f.write(f"  {'Support':>8}\n")
+
+        f.write(f"{'':22}")
+        for mk in model_keys:
+            f.write(f"  {'Prec':>{col_w}} {'Rec':>{col_w}} {'F1':>{col_w}}  ")
+        f.write("\n")
+        f.write("-" * (22 + len(model_keys) * (col_w * 3 + 6) + 10) + "\n")
+
+        for cls in all_classes:
+            f.write(f"  {cls:<20}")
+            sup = 0
+            for mk in model_keys:
+                d = models[mk].get(cls, {})
+                f.write(f"  {d.get('precision', 0):>{col_w}.4f}"
+                        f" {d.get('recall',    0):>{col_w}.4f}"
+                        f" {d.get('f1',        0):>{col_w}.4f}  ")
+                if d.get('support', 0):
+                    sup = d['support']
+            f.write(f"  {sup:>8}\n")
+
+        # Summary row
+        f.write("-" * (22 + len(model_keys) * (col_w * 3 + 6) + 10) + "\n")
+        f.write(f"  {'MEAN':<20}")
+        for mk in model_keys:
+            vals = models[mk]
+            mp = np.mean([v['precision'] for v in vals.values()])
+            mr = np.mean([v['recall']    for v in vals.values()])
+            mf = np.mean([v['f1']        for v in vals.values()])
+            f.write(f"  {mp:>{col_w}.4f} {mr:>{col_w}.4f} {mf:>{col_w}.4f}  ")
+        f.write("\n")
+
+    print(f"Saved: {txt_path}")
+
+    # Print summary to terminal
+    print(f"\n{'Class':<22}", end="")
+    for mk in model_keys:
+        print(f"  {'F1 ('+mk+')':>18}", end="")
+    print(f"  {'Support':>9}")
+    print("-" * (22 + len(model_keys) * 20 + 11))
+    for cls in all_classes:
+        print(f"  {cls:<20}", end="")
+        sup = 0
+        for mk in model_keys:
+            d = models[mk].get(cls, {})
+            print(f"  {d.get('f1', 0):>18.4f}", end="")
+            if d.get('support', 0):
+                sup = d['support']
+        print(f"  {sup:>9}")
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--results-dir', default='.', help='Folder containing *_test_metrics.txt files')
+    p.add_argument('--results-dir', default=os.path.expanduser('~/Desktop/shape_pos_5CV_40epochs'),
+                   help='Folder containing *_test_metrics.txt files')
     p.add_argument('--out-dir',     default=None, help='Output folder (default: same as results-dir)')
     args = p.parse_args()
 
@@ -143,8 +235,9 @@ def main():
     plot_f1_comparison(models, out_dir)
     for model_key, per_class in models.items():
         plot_prec_rec_f1(model_key, per_class, out_dir)
+    save_tables(models, out_dir)
 
-    print("Done.")
+    print("\nDone.")
 
 if __name__ == '__main__':
     main()

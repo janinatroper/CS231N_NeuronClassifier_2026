@@ -20,7 +20,7 @@ from neuprint import Client, fetch_custom  # noqa: E402
 DATASET = "optic-lobe:v1.1"
 SERVER  = "neuprint.janelia.org"
 MEDULLA_TYPES_CSV = REPO_ROOT / "medulla_neuron_list.csv"
-THRESHOLDS = [300, 250, 200]
+THRESHOLDS = [300, 250, 200, 0]
 
 
 def _read_token() -> str:
@@ -36,7 +36,7 @@ def _make_client() -> Client:
 def main():
     client = _make_client()
 
-    medulla_types = pd.read_csv(MEDULLA_TYPES_CSV)["type"].tolist()
+    medulla_types = pd.read_csv(MEDULLA_TYPES_CSV, header=None)[0].tolist()
     print(f"{len(medulla_types)} types in medulla_neuron_list.csv\n")
 
     types_literal = "[" + ", ".join(f'"{t}"' for t in medulla_types) + "]"
@@ -60,11 +60,16 @@ def main():
               f"{len(new_types):>18} new")
         prev_types = current_types
 
-    print("\nFull breakdown at >= 200:")
+    print("\nFull breakdown (all types >= 0):")
     print(f"{'Type':<20} {'Count':>8}")
     print("-" * 30)
-    for _, row in all_counts[all_counts["num_neurons"] >= 200].iterrows():
-        marker = " *new*" if row["num_neurons"] < 300 else ""
+    for _, row in all_counts.iterrows():
+        if row["num_neurons"] >= 300:
+            marker = ""
+        elif row["num_neurons"] >= 200:
+            marker = " *200-299*"
+        else:
+            marker = " *<200*"
         print(f"  {row['type']:<18} {row['num_neurons']:>8}{marker}")
 
 
