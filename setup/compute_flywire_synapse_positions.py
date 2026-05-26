@@ -77,17 +77,18 @@ def main():
 
         try:
             # Pre-synaptic sites: this neuron is the sender
+            # pre_pt_position is an array column — each cell is [x, y, z]
             pre_syns = client.materialize.query_table(
                 SYN_TABLE,
                 filter_in_dict={'pre_pt_root_id': batch_int},
-                select_columns=['pre_pt_root_id', 'ctr_pt_position'],
+                select_columns=['pre_pt_root_id', 'pre_pt_position'],
             )
 
             # Post-synaptic sites: this neuron is the receiver
             post_syns = client.materialize.query_table(
                 SYN_TABLE,
                 filter_in_dict={'post_pt_root_id': batch_int},
-                select_columns=['post_pt_root_id', 'ctr_pt_position'],
+                select_columns=['post_pt_root_id', 'post_pt_position'],
             )
         except Exception as e:
             print(f"\n[WARN] Batch failed: {e} — skipping {len(batch)} neurons")
@@ -97,18 +98,19 @@ def main():
             # Pre-synaptic centroid (outputs)
             pre_rows = pre_syns[pre_syns['pre_pt_root_id'] == root_id]
             if len(pre_rows) > 0:
-                pre_coords  = np.vstack(pre_rows['ctr_pt_position'].values)
-                pre_cent    = pre_coords.mean(axis=0).astype(float)
+                # each cell in pre_pt_position is [x, y, z] — stack into (N, 3)
+                pre_coords = np.vstack(pre_rows['pre_pt_position'].values)
+                pre_cent   = pre_coords.mean(axis=0).astype(float)
             else:
-                pre_cent    = np.full(3, np.nan)
+                pre_cent = np.full(3, np.nan)
 
             # Post-synaptic centroid (inputs)
             post_rows = post_syns[post_syns['post_pt_root_id'] == root_id]
             if len(post_rows) > 0:
-                post_coords = np.vstack(post_rows['ctr_pt_position'].values)
+                post_coords = np.vstack(post_rows['post_pt_position'].values)
                 post_cent   = post_coords.mean(axis=0).astype(float)
             else:
-                post_cent   = np.full(3, np.nan)
+                post_cent = np.full(3, np.nan)
 
             rows.append({
                 'root_id': root_id,
