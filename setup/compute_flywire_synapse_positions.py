@@ -33,7 +33,7 @@ except ImportError:
     )
 
 TOKEN_FILE  = 'flywire_token.txt'
-DATASTACK   = 'flywire_public'        # public FlyWire materialization
+DATASTACK   = 'flywire_fafb_public'    # public FlyWire materialization
 SYN_TABLE   = 'synapses_nt_v1'       # synapse annotation table
 CSV_IN      = 'flywire_optic_lobe_neurons.csv'
 CSV_OUT     = 'flywire_synapse_positions.csv'
