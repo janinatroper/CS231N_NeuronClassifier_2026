@@ -137,7 +137,7 @@ def main():
     min_count = args.min_per_class
     print(f"[step 1] loading medulla neuron types from medulla_neuron_list.csv ...")
     print(f"[step 1] min-per-class threshold: {min_count}")
-    medulla_types = pd.read_csv(MEDULLA_TYPES_CSV)["type"].tolist()
+    medulla_types = pd.read_csv(MEDULLA_TYPES_CSV, header=None)[0].tolist()
     print(f"[step 1] {len(medulla_types)} medulla types in CSV")
 
     types_literal = "[" + ", ".join(f'"{t}"' for t in medulla_types) + "]"
