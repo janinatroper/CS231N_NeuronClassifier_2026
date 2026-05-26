@@ -18,11 +18,13 @@ Run (original behaviour, >=300 only):
 import argparse
 import multiprocessing as mp
 import re
-import sys
 from pathlib import Path
 
 import pandas as pd
 from neuprint import Client, fetch_custom, fetch_skeleton
+
+# Repo root = two levels up from setup/download/
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def sanitize_neuron_type(name: str) -> str:
