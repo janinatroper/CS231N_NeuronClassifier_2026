@@ -3,16 +3,11 @@
 # run_threshold_cv.sh  —  5-fold CV for shape_pos at a given min-per-class
 #
 # Usage:
-#   Change MIN_CLASS below (300, 200, or 100), then:
+#   Edit MIN_CLASS below (300, 200, or 100), then:
 #     sbatch scripts/run_threshold_cv.sh
 #
 # Results saved to a unique OAK folder per threshold + date.
 # Run once per threshold; compare outputs with analysis/plot_threshold_comparison.py
-# ─────────────────────────────────────────────────────────────────────────────
-
-# ── SET THRESHOLD HERE ────────────────────────────────────────────────────────
-MIN_CLASS=300
-
 # ─────────────────────────────────────────────────────────────────────────────
 #SBATCH --job-name=np_thresh_cv
 #SBATCH --partition=gpu
@@ -20,9 +15,12 @@ MIN_CLASS=300
 #SBATCH --mem=32G
 #SBATCH --cpus-per-task=4
 #SBATCH --time=48:00:00
-#SBATCH --output=logs/np_thresh_cv_%j.log
+#SBATCH --output=/home/users/troper01/NeuronClassifier/logs/np_thresh_cv_%j.log
 #SBATCH --mail-type=END,FAIL
 #SBATCH --mail-user=troper01@stanford.edu
+
+# ── SET THRESHOLD HERE (edit before each sbatch) ─────────────────────────────
+MIN_CLASS=300
 
 module load py-pytorch/2.4.1_py312
 pip install matplotlib scikit-learn neuprint-python --quiet
