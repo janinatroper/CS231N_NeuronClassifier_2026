@@ -21,22 +21,21 @@ from sklearn.model_selection import train_test_split
 from preprocessing import (preprocess_neuron, extract_soma_position, extract_terminal_position,
                            extract_synapse_position,
                            GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE)
-
-# ── Oak paths ─────────────────────────────────────────────────────────────────
-_OAK_BASE = "/oak/stanford/groups/trc/data/Janina/MedullaClassifier"
+from config import (NEUPRINT_SKEL_DIR, NEUPRINT_CACHE_DIR,
+                    FLYWIRE_SKEL_DIR,  FLYWIRE_CACHE_DIR)
 
 DATASET_CONFIGS = {
     "flywire": {
-        "skeleton_dir": f"{_OAK_BASE}/flyWire_optic_lobe_data",           # files directly here
-        "cache_dir":    f"{_OAK_BASE}/flyWire_optic_lobe_data/voxel_cache",
+        "skeleton_dir": FLYWIRE_SKEL_DIR,
+        "cache_dir":    FLYWIRE_CACHE_DIR,
         "flip_midline": True,   # dataset has both left+right lobes — fold onto one side
         "pos_dataset":  "flywire",
         "csv":          "flywire_optic_lobe_neurons.csv",
         "global_span":  GLOBAL_SPAN_FLYWIRE,   # 4 nm-voxel coords
     },
     "neuprint": {
-        "skeleton_dir": f"{_OAK_BASE}/neuPrint_optic_lobe_data/skeletons", # files in skeletons/
-        "cache_dir":    f"{_OAK_BASE}/neuPrint_optic_lobe_data/voxel_cache",
+        "skeleton_dir": NEUPRINT_SKEL_DIR,
+        "cache_dir":    NEUPRINT_CACHE_DIR,
         "flip_midline": False,
         "pos_dataset":  "optic_lobe",
         "csv":          "neuprint_optic_lobe_neurons.csv",
