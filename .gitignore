@@ -16,6 +16,7 @@ neuprint_synapse_positions.csv
 
 # ── API credentials ───────────────────────────────────────────────────────────
 token.txt
+flywire_token.txt
 .env
 
 # ── Python caches ─────────────────────────────────────────────────────────────
