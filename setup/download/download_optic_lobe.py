@@ -17,17 +17,17 @@ Run (original behaviour, >=300 only):
 
 import argparse
 import multiprocessing as mp
+import re
 import sys
 from pathlib import Path
 
 import pandas as pd
+from neuprint import Client, fetch_custom, fetch_skeleton
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 
-from neuprint import Client, fetch_custom, fetch_skeleton  # noqa: E402
-from utils.utils import sanitize_neuron_type  # noqa: E402
+def sanitize_neuron_type(name: str) -> str:
+    """Replace filesystem-unsafe characters so type names are safe in filenames."""
+    return re.sub(r'[^A-Za-z0-9_\-]', '_', str(name))
 
 
 # =========================
