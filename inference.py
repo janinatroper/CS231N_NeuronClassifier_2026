@@ -274,6 +274,9 @@ def main():
     print(f"SWC dir      : {args.swc_dir}")
     print(f"Output dir   : {args.out_dir}")
 
+    # True type lookup — initialized early so sample CSV block can update it
+    true_type_map = {}
+
     # SWC files — optionally restricted to sample CSV
     if args.sample_csv and os.path.exists(args.sample_csv):
         sample_df = pd.read_csv(args.sample_csv, dtype={'root_id': str})
@@ -293,8 +296,6 @@ def main():
         raise FileNotFoundError(f"No SWC files to process.")
     print()
 
-    # True type lookup
-    true_type_map = {}
     if args.type_csv and os.path.exists(args.type_csv):
         meta = pd.read_csv(args.type_csv, dtype={'root_id': str})
         meta['root_id'] = meta['root_id'].str.strip()
