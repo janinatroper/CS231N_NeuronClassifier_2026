@@ -12,7 +12,7 @@
 #SBATCH --gres=gpu:1
 #SBATCH --mem=64G
 #SBATCH --cpus-per-task=4
-#SBATCH --time=24:00:00
+#SBATCH --time=48:00:00
 #SBATCH --output=/home/users/troper01/NeuronClassifier/logs/fw_train_%j.log
 #SBATCH --mail-type=END,FAIL
 #SBATCH --mail-user=troper01@stanford.edu
@@ -48,28 +48,17 @@ if [ ! -f "$SYN_CSV" ]; then
     echo "[WARN] $SYN_CSV not found — shape_pos will use soma+terminal fallback."
 fi
 
-# ── shape_only ────────────────────────────────────────────────────────────────
-echo "[1/2] Training shape_only ..."
+# ── All models (shape_only, pos_only, shape_pos) + shuffle control ────────────
+echo "Training all models (shape_only, pos_only, shape_pos) + shuffle control ..."
 python3 -u train_optic_lobe_cv.py \
-    --dataset     flywire \
-    --model       shape_only \
+    --dataset        flywire \
+    --model          all \
     --no-limit \
-    --epochs      40 \
-    --folds       5 \
-    --out-dir     ${OUT_DIR} \
-    --cache-dir   ${CACHE_DIR}
-
-# ── shape_pos ─────────────────────────────────────────────────────────────────
-echo "[2/2] Training shape_pos ..."
-python3 -u train_optic_lobe_cv.py \
-    --dataset     flywire \
-    --model       shape_pos \
-    --no-limit \
-    --epochs      40 \
-    --folds       5 \
-    --synapse-csv ${SYN_CSV} \
-    --out-dir     ${OUT_DIR} \
-    --cache-dir   ${CACHE_DIR}
+    --epochs         40 \
+    --synapse-csv    ${SYN_CSV} \
+    --shuffle-control \
+    --out-dir        ${OUT_DIR} \
+    --cache-dir      ${CACHE_DIR}
 
 echo ""
 echo "Done. Results: ${OUT_DIR}"
