@@ -25,21 +25,31 @@ from config import (NEUPRINT_SKEL_DIR, NEUPRINT_CACHE_DIR,
                     FLYWIRE_SKEL_DIR,  FLYWIRE_CACHE_DIR)
 
 DATASET_CONFIGS = {
+    # ── FlyWire ───────────────────────────────────────────────────────────────
+    # 7-col SWC, 4 nm-voxel coords, both hemispheres present (flip_midline=True)
+    # Synapse CSV: flywire_synapse_positions.csv, ID column = root_id (str)
     "flywire": {
         "skeleton_dir": FLYWIRE_SKEL_DIR,
         "cache_dir":    FLYWIRE_CACHE_DIR,
-        "flip_midline": True,   # dataset has both left+right lobes — fold onto one side
-        "pos_dataset":  "flywire",
+        "flip_midline": True,
+        "pos_dataset":  "flywire",   # used by extract_soma/terminal_position
+        "syn_id_col":   "root_id",   # ID column in the synapse CSV
+        "syn_dataset":  "flywire",   # normalization stats key in preprocessing.py
         "csv":          "flywire_optic_lobe_neurons.csv",
-        "global_span":  GLOBAL_SPAN_FLYWIRE,   # 4 nm-voxel coords
+        "global_span":  GLOBAL_SPAN_FLYWIRE,
     },
+    # ── neuPrint ──────────────────────────────────────────────────────────────
+    # 6-col SWC, neuprint coords, right hemisphere only (flip_midline=False)
+    # Synapse CSV: neuprint_synapse_positions.csv, ID column = body_id (int)
     "neuprint": {
         "skeleton_dir": NEUPRINT_SKEL_DIR,
         "cache_dir":    NEUPRINT_CACHE_DIR,
         "flip_midline": False,
-        "pos_dataset":  "optic_lobe",
+        "pos_dataset":  "optic_lobe",  # used by extract_soma/terminal_position
+        "syn_id_col":   "body_id",     # ID column in the synapse CSV
+        "syn_dataset":  "neuprint",    # normalization stats key in preprocessing.py
         "csv":          "neuprint_optic_lobe_neurons.csv",
-        "global_span":  GLOBAL_SPAN_NEUPRINT,  # neuprint coords
+        "global_span":  GLOBAL_SPAN_NEUPRINT,
     },
 }
 
@@ -47,20 +57,35 @@ DATASET_CONFIGS = {
 class OpticLobeDataset(Dataset):
     def __init__(self, df, skeleton_dir, cache_dir,
                  flip_midline=False, pos_dataset="flywire",
+                 syn_id_col="body_id", syn_dataset="neuprint",
                  grid_size=64, augment=False,
                  global_span=GLOBAL_SPAN_NEUPRINT,
                  synapse_df=None):
+        """
+        syn_id_col  : ID column name in the synapse CSV ('root_id' for FlyWire,
+                      'body_id' for neuPrint). Comes from DATASET_CONFIGS[dataset]['syn_id_col'].
+        syn_dataset : normalization stats key for extract_synapse_position ('flywire'
+                      or 'neuprint'). Comes from DATASET_CONFIGS[dataset]['syn_dataset'].
+        """
         self.df           = df.reset_index(drop=True)
         self.skeleton_dir = skeleton_dir
         self.cache_dir    = cache_dir
         self.flip_midline = flip_midline
         self.pos_dataset  = pos_dataset
+        self.syn_id_col   = syn_id_col
+        self.syn_dataset  = syn_dataset
         self.grid_size    = grid_size
         self.augment      = augment
         self.global_span  = global_span
+
         # Build O(1) lookup dict from synapse DataFrame if provided
         if synapse_df is not None:
-            self.synapse_lookup = synapse_df.set_index('body_id').to_dict('index')
+            tmp = synapse_df.copy()
+            # FlyWire root_ids are large ints — cast to str so they match
+            # the str(neuron_id) key used by extract_synapse_position
+            if syn_dataset == 'flywire':
+                tmp[syn_id_col] = tmp[syn_id_col].astype(str)
+            self.synapse_lookup = tmp.set_index(syn_id_col).to_dict('index')
         else:
             self.synapse_lookup = None
 
@@ -82,7 +107,8 @@ class OpticLobeDataset(Dataset):
 
             if self.synapse_lookup is not None:
                 # Synapse-based position: [post_centroid(3), pre_centroid(3)]
-                position = extract_synapse_position(row['body_id'], self.synapse_lookup)
+                position = extract_synapse_position(row['body_id'], self.synapse_lookup,
+                                                    dataset=self.syn_dataset)
             else:
                 # Skeleton-based position: [soma(3), terminal_centroid(3)]
                 soma     = extract_soma_position(swc_path,     cache_dir=self.cache_dir,
@@ -210,9 +236,11 @@ def prepare_optic_lobe_data(dataset="neuprint",
             cache_dir=cache,
             flip_midline=cfg["flip_midline"],
             pos_dataset=cfg["pos_dataset"],
+            syn_id_col=cfg["syn_id_col"],    # from DATASET_CONFIGS, driven by --dataset flag
+            syn_dataset=cfg["syn_dataset"],  # from DATASET_CONFIGS, driven by --dataset flag
             augment=augment,
             global_span=cfg["global_span"],
-            synapse_df=synapse_df,   # dict conversion happens inside __init__
+            synapse_df=synapse_df,
         )
         ds.label_to_idx = label_to_idx
         ds.idx_to_label = {i: l for l, i in label_to_idx.items()}

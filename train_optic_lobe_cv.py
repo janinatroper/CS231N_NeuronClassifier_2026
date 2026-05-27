@@ -73,6 +73,8 @@ def make_loader(split_df, cfg, label_to_idx, synapse_df, batch_size, augment):
         cache_dir=cfg["cache_dir"],
         flip_midline=cfg["flip_midline"],
         pos_dataset=cfg["pos_dataset"],
+        syn_id_col=cfg["syn_id_col"],    # driven by --dataset flag via DATASET_CONFIGS
+        syn_dataset=cfg["syn_dataset"],  # driven by --dataset flag via DATASET_CONFIGS
         augment=augment,
         global_span=cfg["global_span"],
         synapse_df=synapse_df,

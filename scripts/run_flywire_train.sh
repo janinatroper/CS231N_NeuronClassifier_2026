@@ -57,8 +57,7 @@ python3 -u train_optic_lobe_cv.py \
     --epochs         40 \
     --synapse-csv    ${SYN_CSV} \
     --shuffle-control \
-    --out-dir        ${OUT_DIR} \
-    --cache-dir      ${CACHE_DIR}
+    --out-dir        ${OUT_DIR}
 
 echo ""
 echo "Done. Results: ${OUT_DIR}"
