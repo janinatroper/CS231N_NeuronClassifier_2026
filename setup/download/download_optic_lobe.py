@@ -39,9 +39,11 @@ def sanitize_neuron_type(name: str) -> str:
 DATASET = "optic-lobe:v1.1"
 SERVER = "neuprint.janelia.org"
 
-WORKING_DIR = Path(
+_DEFAULT_WORKING_DIR = Path(
     "/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data"
 )
+# Set by main() after args are parsed; needed by multiprocessing workers
+WORKING_DIR  = _DEFAULT_WORKING_DIR
 SKELETON_DIR = WORKING_DIR / "skeletons"
 MEDULLA_TYPES_CSV = REPO_ROOT / "medulla_neuron_list.csv"
 
@@ -115,16 +117,27 @@ def _download_one(row):
 # =========================
 
 def main():
+    global WORKING_DIR, SKELETON_DIR
+
     p = argparse.ArgumentParser()
     p.add_argument("--num-workers",    type=int, default=8)
     p.add_argument("--min-per-class",  type=int, default=100,
                    help="Minimum neurons per type to download (default: 100). "
                         "Set to 100 to fetch all neurons needed for any threshold experiment.")
+    p.add_argument("--out-dir",        default=None,
+                   help="Root output directory (default: OAK path). "
+                        "Skeletons saved to <out-dir>/skeletons/. "
+                        "Use this if you don't have OAK access.")
     p.add_argument("--limit-types",    type=int, default=None,
                    help="limit number of types for debugging")
     p.add_argument("--limit-neurons",  type=int, default=None,
                    help="limit neurons total for debugging")
     args = p.parse_args()
+
+    # Override OAK path if --out-dir is specified
+    if args.out_dir is not None:
+        WORKING_DIR  = Path(args.out_dir)
+        SKELETON_DIR = WORKING_DIR / "skeletons"
 
     SKELETON_DIR.mkdir(parents=True, exist_ok=True)
     WORKING_DIR.mkdir(parents=True, exist_ok=True)
