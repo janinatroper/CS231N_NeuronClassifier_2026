@@ -159,11 +159,11 @@ _NEUPRINT_POST_SYN_SCALE = np.array([ 5144.7,  8826.7,  3919.1], dtype=np.float3
 _NEUPRINT_PRE_SYN_MEAN   = np.array([19403.6, 33397.9, 34772.9], dtype=np.float32)
 _NEUPRINT_PRE_SYN_SCALE  = np.array([ 5180.9,  8326.1,  4005.2], dtype=np.float32)
 
-# ── FlyWire synapse centroids (update after running compute_flywire_synapse_positions.py)
-_FLYWIRE_POST_SYN_MEAN  = np.array([0.0, 0.0, 0.0], dtype=np.float32)   # PLACEHOLDER
-_FLYWIRE_POST_SYN_SCALE = np.array([1.0, 1.0, 1.0], dtype=np.float32)   # PLACEHOLDER
-_FLYWIRE_PRE_SYN_MEAN   = np.array([0.0, 0.0, 0.0], dtype=np.float32)   # PLACEHOLDER
-_FLYWIRE_PRE_SYN_SCALE  = np.array([1.0, 1.0, 1.0], dtype=np.float32)   # PLACEHOLDER
+# ── FlyWire synapse centroids (empirical, 66690 neurons, materialization v783) ─
+_FLYWIRE_POST_SYN_MEAN  = np.array([523187.6, 274213.4, 182816.0], dtype=np.float32)
+_FLYWIRE_POST_SYN_SCALE = np.array([246446.3,  56003.4,  35212.9], dtype=np.float32)
+_FLYWIRE_PRE_SYN_MEAN   = np.array([523246.5, 271822.6, 188334.8], dtype=np.float32)
+_FLYWIRE_PRE_SYN_SCALE  = np.array([235586.6,  53328.2,  34010.0], dtype=np.float32)
 
 
 # =============================================================================
