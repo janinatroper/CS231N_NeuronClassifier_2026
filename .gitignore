@@ -1,32 +1,44 @@
-# Data directories and archives
+# ── Data directories ──────────────────────────────────────────────────────────
 swc_data/
 voxel_cache/
+logs/
 *.zip
 *.tar
 *.tar.gz
 
-# Cached numpy arrays
+# ── Generated data files ──────────────────────────────────────────────────────
+neuprint_synapse_positions.csv
 *.npy
 
-# Model weights
+# ── Model weights ─────────────────────────────────────────────────────────────
 *.pth
 *.pt
 
-# Python caches
+# ── API credentials ───────────────────────────────────────────────────────────
+token.txt
+flywire_token.txt
+.env
+
+# ── Python caches ─────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *$py.class
 venv/
-.env
+.venv/
+*.egg-info/
 
-# Logs
+# ── Logs and outputs ──────────────────────────────────────────────────────────
 *.log
+extract_output.log
 
-# OS generated files
+# ── OS generated ──────────────────────────────────────────────────────────────
 .DS_Store
 .DS_Store?
 ._*
 .Spotlight-V100
 .Trashes
-token.txt
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
 .claude/

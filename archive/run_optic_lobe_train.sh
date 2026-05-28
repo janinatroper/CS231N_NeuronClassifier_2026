@@ -8,12 +8,13 @@
 #SBATCH --output=logs/optic_train_%j.log
 
 module load py-pytorch/2.4.1_py312
+pip install matplotlib scikit-learn --quiet
 cd ~/NeuronClassifier
 
 OAK_RESULTS=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results
 mkdir -p $OAK_RESULTS
 
-python3 train_optic_lobe_quick.py \
+python3 -u train_optic_lobe_quick.py \
   --dataset neuprint \
   --model all \
   --no-limit \

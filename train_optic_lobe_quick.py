@@ -29,6 +29,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
 from sklearn.metrics import (f1_score, balanced_accuracy_score, accuracy_score,
                               precision_score, recall_score,
                               classification_report, confusion_matrix)
@@ -166,6 +167,9 @@ def evaluate_test(model, loader, device, model_type, class_names, out_dir, tag, 
     report = classification_report(targets_all, preds_all,
                                    target_names=class_names,
                                    zero_division=0, digits=4)
+    report_dict = classification_report(targets_all, preds_all,
+                                        target_names=class_names,
+                                        zero_division=0, output_dict=True)
 
     # ── Save metrics text ─────────────────────────────────────────────────────
     metrics_path = os.path.join(out_dir, f"{tag}_test_metrics.txt")
@@ -202,7 +206,8 @@ def evaluate_test(model, loader, device, model_type, class_names, out_dir, tag, 
 
     return {"test_loss": test_loss, "acc": acc, "bal_acc": bal_acc,
             "macro_f1": macro_f1, "weighted_f1": w_f1,
-            "macro_p": macro_p, "macro_r": macro_r}
+            "macro_p": macro_p, "macro_r": macro_r,
+            "report_dict": report_dict}
 
 
 # ── Training curve plot ───────────────────────────────────────────────────────
@@ -287,6 +292,136 @@ def save_training_curves(history, model_type, out_dir):
     print(f"  Training curves   : {save_path}")
 
 
+# ── Delta F1 plot: shape+pos vs shape_only ───────────────────────────────────
+
+def save_delta_f1_plot(report_dict_shape, report_dict_pos, out_dir):
+    """
+    Horizontal bar chart of F1(shape+pos) - F1(shape_only) per class.
+    Positive = position helps, negative = position hurts.
+    Saved to {out_dir}/delta_f1.png.
+    """
+    skip = {'accuracy', 'macro avg', 'weighted avg', 'micro avg', 'samples avg'}
+    f1_shape = {k: v['f1-score'] for k, v in report_dict_shape.items()
+                if k not in skip and isinstance(v, dict)}
+    f1_pos   = {k: v['f1-score'] for k, v in report_dict_pos.items()
+                if k not in skip and isinstance(v, dict)}
+
+    common = sorted(set(f1_shape) & set(f1_pos))
+    if not common:
+        print("  [delta F1] No common classes found — skipping plot.")
+        return
+
+    deltas     = {c: f1_pos[c] - f1_shape[c] for c in common}
+    sorted_cls = sorted(deltas, key=lambda c: deltas[c])
+    delta_vals = [deltas[c] for c in sorted_cls]
+
+    n     = len(sorted_cls)
+    fig_h = max(8, n * 0.32)
+    fig, ax = plt.subplots(figsize=(10, fig_h))
+
+    colors = ['#d73027' if d < 0 else '#4393c3' if d < 0.05
+              else '#2166ac' for d in delta_vals]
+    bars = ax.barh(range(n), delta_vals, color=colors, edgecolor='white',
+                   linewidth=0.4, height=0.75)
+
+    for i, (bar, val) in enumerate(zip(bars, delta_vals)):
+        x_pos = val + (0.002 if val >= 0 else -0.002)
+        ha    = 'left' if val >= 0 else 'right'
+        ax.text(x_pos, i, f'{val:+.3f}', va='center', ha=ha,
+                fontsize=7.5, color='#222222')
+
+    ax.set_yticks(range(n))
+    ax.set_yticklabels(sorted_cls, fontsize=9)
+    ax.axvline(0, color='black', linewidth=0.8, linestyle='-')
+    ax.set_xlabel('Delta F1  (shape+position - shape only)', fontsize=12)
+    ax.set_title('Per-class F1 improvement from adding synapse position\n'
+                 'shape+pos vs shape only',
+                 fontsize=12, fontweight='bold', pad=12)
+    ax.grid(axis='x', alpha=0.3, linestyle='--')
+    ax.set_xlim(min(delta_vals) - 0.08, max(delta_vals) + 0.08)
+
+    pos_patch = mpatches.Patch(color='#2166ac', label='position helps (large)')
+    sml_patch = mpatches.Patch(color='#4393c3', label='position helps (small)')
+    neg_patch = mpatches.Patch(color='#d73027', label='position hurts')
+    ax.legend(handles=[pos_patch, sml_patch, neg_patch],
+              loc='lower right', fontsize=9, framealpha=0.8)
+
+    n_pos  = sum(1 for d in delta_vals if d > 0)
+    n_neg  = sum(1 for d in delta_vals if d < 0)
+    mean_d = np.mean(delta_vals)
+    ax.text(0.01, 0.99,
+            f'{n_pos}/{n} types improved  |  {n_neg}/{n} hurt  |  mean delta {mean_d:+.3f}',
+            transform=ax.transAxes, va='top', ha='left', fontsize=9, color='#444444',
+            bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8))
+
+    plt.tight_layout()
+    out_path = os.path.join(out_dir, 'delta_f1.png')
+    plt.savefig(out_path, dpi=180, bbox_inches='tight')
+    plt.close()
+    print(f"\nDelta F1 plot       : {out_path}")
+
+    print(f"\n  Top 10 types where position helps most:")
+    for c in reversed(sorted_cls[-10:]):
+        print(f"    {c:<20s}  {f1_shape[c]:.3f} -> {f1_pos[c]:.3f}  (delta {deltas[c]:+.3f})")
+    losers = [c for c in sorted_cls[:5] if deltas[c] < 0]
+    if losers:
+        print(f"  Types where position hurts:")
+        for c in losers:
+            print(f"    {c:<20s}  {f1_shape[c]:.3f} -> {f1_pos[c]:.3f}  (delta {deltas[c]:+.3f})")
+
+
+# ── Overlapping comparison plot ───────────────────────────────────────────────
+
+def save_comparison_plot(all_histories, out_dir):
+    """
+    Overlays all models on the same 3-panel plot:
+    Val Loss | Val Macro F1 | Val Balanced Accuracy.
+    Best value for each model is annotated in the legend.
+    """
+    colors = {
+        'shape_only': 'steelblue',
+        'pos_only':   'tomato',
+        'shape_pos':  'mediumseagreen',
+    }
+
+    fig, axes = plt.subplots(3, 1, figsize=(10, 12))
+    fig.suptitle('Model Comparison — All Variants', fontsize=14, fontweight='bold')
+
+    for model_type, history in all_histories.items():
+        epochs  = [h['epoch']   for h in history]
+        vl_loss = [h['vl_loss'] for h in history]
+        vl_f1   = [h['vl_f1']  for h in history]
+        vl_bal  = [h['vl_bal'] for h in history]
+        c = colors.get(model_type, 'gray')
+
+        axes[0].plot(epochs, vl_loss, label=f"{model_type} (best {min(vl_loss):.4f})",
+                     color=c, marker='o', markersize=3)
+        axes[1].plot(epochs, vl_f1,   label=f"{model_type} (best {max(vl_f1):.4f})",
+                     color=c, marker='o', markersize=3)
+        axes[2].plot(epochs, vl_bal,  label=f"{model_type} (best {max(vl_bal):.4f})",
+                     color=c, marker='o', markersize=3, linestyle='--')
+
+    for ax, title, ylabel in zip(
+        axes,
+        ['Validation Loss', 'Validation Macro F1', 'Validation Balanced Accuracy'],
+        ['Loss', 'Macro F1', 'Balanced Accuracy']
+    ):
+        ax.set_title(title)
+        ax.set_ylabel(ylabel)
+        ax.legend(fontsize=9)
+        ax.grid(True, alpha=0.3)
+
+    axes[1].set_ylim(0, 1)
+    axes[2].set_ylim(0, 1)
+    axes[2].set_xlabel('Epoch')
+
+    plt.tight_layout()
+    save_path = os.path.join(out_dir, "comparison_all_models.png")
+    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    print(f"\nComparison plot     : {save_path}")
+
+
 # ── Train one model ───────────────────────────────────────────────────────────
 
 def train_model(model_type, train_loader, val_loader, test_loader,
@@ -339,15 +474,18 @@ def train_model(model_type, train_loader, val_loader, test_loader,
     test_metrics  = evaluate_test(model, test_loader, device, model_type,
                                   class_names, out_dir, model_type, criterion)
 
-    return best_val_f1, test_metrics
+    return best_val_f1, test_metrics, history
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", default="neuprint", choices=["neuprint", "flywire"])
-    p.add_argument("--csv",     default=None)
+    p.add_argument("--dataset",      default="neuprint", choices=["neuprint", "flywire"])
+    p.add_argument("--csv",          default=None)
+    p.add_argument("--synapse-csv",  default=None,
+                   help="Path to neuprint_synapse_positions.csv; if set, uses "
+                        "synapse centroids instead of soma+terminal for position")
     p.add_argument("--model",   default="all",
                    choices=["all", "shape_only", "pos_only", "shape_pos"])
     p.add_argument("--limit",   type=int, default=2000)
@@ -368,17 +506,29 @@ def main():
 
     train_loader, val_loader, test_loader, class_weights, num_classes, label_to_idx = \
         prepare_optic_lobe_data(dataset=args.dataset, csv_path=args.csv,
-                                batch_size=args.batch, limit=limit)
+                                batch_size=args.batch, limit=limit,
+                                synapse_csv=args.synapse_csv)
 
     models_to_run = (["shape_only", "pos_only", "shape_pos"]
                      if args.model == "all" else [args.model])
 
-    all_results = {}
+    all_results  = {}
+    all_histories = {}
     for model_type in models_to_run:
-        best_val_f1, test_metrics = train_model(
+        best_val_f1, test_metrics, history = train_model(
             model_type, train_loader, val_loader, test_loader,
             class_weights, num_classes, label_to_idx, device, args.epochs, args.out_dir)
-        all_results[model_type] = {"best_val_f1": best_val_f1, **test_metrics}
+        all_results[model_type]   = {"best_val_f1": best_val_f1, **test_metrics}
+        all_histories[model_type] = history
+
+    if len(all_histories) > 1:
+        save_comparison_plot(all_histories, args.out_dir)
+
+    # ── Delta F1 plot (shape+pos vs shape_only) ───────────────────────────────
+    if 'shape_only' in all_results and 'shape_pos' in all_results:
+        save_delta_f1_plot(all_results['shape_only']['report_dict'],
+                           all_results['shape_pos']['report_dict'],
+                           args.out_dir)
 
     # ── Final summary table ───────────────────────────────────────────────────
     header = f"\n{'='*75}\nSUMMARY\n{'='*75}"
