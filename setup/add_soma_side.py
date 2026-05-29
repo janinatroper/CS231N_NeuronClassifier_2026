@@ -41,54 +41,49 @@ def main():
     print(f"Loaded {len(df)} neurons from {CSV_PATH}")
     root_ids = df['body_id'].astype(str).tolist()
 
-    # ── Find which table has soma_side ────────────────────────────────────────
-    # Print available tables so we can confirm the right one
+    # ── Get all available tables ──────────────────────────────────────────────
     tables = client.materialize.get_tables()
-    cell_tables = [t for t in tables if 'cell' in t.lower() or 'neuron' in t.lower()
-                   or 'optic' in t.lower() or 'type' in t.lower()]
-    print(f"\nCandidate tables: {cell_tables}")
-    print(f"All tables: {tables}\n")
+    print(f"Available tables: {tables}\n")
 
-    # ── Query cell_info for soma side ─────────────────────────────────────────
-    # Try 'cell_info' first — standard FlyWire table with side/soma_side
-    table_name = 'cell_info' if 'cell_info' in tables else tables[0]
-    print(f"Querying table: {table_name}")
+    # ── Strategy 1: try neuron_information_v2 for explicit side label ─────────
+    side_map = None
+    if 'neuron_information_v2' in tables:
+        print("Trying neuron_information_v2 for explicit side label...")
+        info = client.materialize.query_table('neuron_information_v2')
+        print(f"Columns: {info.columns.tolist()}")
 
-    info = client.materialize.query_table(table_name)
-    print(f"Columns: {info.columns.tolist()}")
-    print(f"Sample:\n{info.head(3)}\n")
+        side_col = next((c for c in ['side', 'soma_side', 'hemisphere']
+                         if c in info.columns), None)
+        id_col   = next((c for c in ['pt_root_id', 'root_id']
+                         if c in info.columns), None)
 
-    # ── Identify the side column ──────────────────────────────────────────────
-    side_col = None
-    for candidate in ['side', 'soma_side', 'hemisphere']:
-        if candidate in info.columns:
-            side_col = candidate
-            break
+        if side_col and id_col:
+            print(f"Found side column '{side_col}' | ID column '{id_col}'")
+            print(f"Values: {info[side_col].value_counts().to_dict()}")
+            info[id_col] = info[id_col].astype(str)
+            side_map = dict(zip(info[id_col], info[side_col]))
 
-    if side_col is None:
-        print("[ERROR] Could not find a side/soma_side/hemisphere column.")
-        print(f"Available columns: {info.columns.tolist()}")
-        return
+    # ── Strategy 2: derive side from soma x-coordinate ───────────────────────
+    # hierarchical_neuron_annotations has pt_position = [x, y, z] in 4nm voxels
+    # FlyWire FAFB midline is at roughly x = 450,000 voxels
+    # right optic lobe: x > 450000, left optic lobe: x < 450000
+    if side_map is None:
+        print("No explicit side column found — deriving from soma x-coordinate...")
+        MIDLINE_X = 450000   # 4nm voxel units; FlyWire FAFB midline
 
-    print(f"Using column: '{side_col}'")
-    print(f"Values: {info[side_col].value_counts().to_dict()}")
+        info = client.materialize.query_table('hierarchical_neuron_annotations')
+        id_col = 'pt_root_id'
+        info[id_col] = info[id_col].astype(str)
 
-    # ── Identify the root_id column ───────────────────────────────────────────
-    id_col = None
-    for candidate in ['pt_root_id', 'root_id', 'id']:
-        if candidate in info.columns:
-            id_col = candidate
-            break
+        # pt_position is a list [x, y, z] — extract x
+        info['soma_x'] = info['pt_position'].apply(lambda p: p[0])
+        info['soma_side'] = info['soma_x'].apply(
+            lambda x: 'right' if x > MIDLINE_X else 'left'
+        )
 
-    if id_col is None:
-        print(f"[ERROR] No root_id column found. Columns: {info.columns.tolist()}")
-        return
-
-    print(f"Using ID column: '{id_col}'")
-
-    # ── Build lookup: root_id → soma_side ────────────────────────────────────
-    info[id_col] = info[id_col].astype(str)
-    side_map = dict(zip(info[id_col], info[side_col]))
+        print(f"Midline x threshold: {MIDLINE_X}")
+        print(f"Side distribution: {info['soma_side'].value_counts().to_dict()}")
+        side_map = dict(zip(info[id_col], info['soma_side']))
 
     # ── Join onto neuron CSV ──────────────────────────────────────────────────
     df['soma_side'] = df['body_id'].astype(str).map(side_map)
