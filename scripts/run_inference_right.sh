@@ -22,10 +22,11 @@ NP=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_da
 FW=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/flyWire_optic_lobe_data
 
 python3 inference.py \
-    --checkpoint ${NP}/shape_only_final_model.pt \
-                 ${NP}/shape_pos_final_model.pt \
-    --swc-dir    ${FW} \
-    --sample-csv flywire_right_38types.csv \
-    --dataset    flywire \
+    --checkpoint  ${NP}/shape_only_final_model.pt \
+                  ${NP}/shape_pos_final_model.pt \
+    --swc-dir     ${FW} \
+    --sample-csv  flywire_right_38types.csv \
+    --dataset     flywire \
     --synapse-csv flywire_synapse_positions.csv \
-    --out-dir    ${FW}/inference_neuprint_on_flywire_right_38types
+    --cache-dir   ${FW}/voxel_cache \
+    --out-dir     ${FW}/inference_neuprint_on_flywire_right_38types
