@@ -15,6 +15,8 @@
 #SBATCH --mail-type=END,FAIL
 #SBATCH --mail-user=troper01@stanford.edu
 
+module load py-pytorch/2.4.1_py312
+pip install matplotlib scikit-learn tqdm --quiet
 cd ~/NeuronClassifier
 mkdir -p logs
 
