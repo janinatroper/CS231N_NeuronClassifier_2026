@@ -22,7 +22,7 @@ from matplotlib.collections import LineCollection
 
 # ── add repo root to path so we can import preprocessing ─────────────────────
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from preprocessing import preprocess_neuron, GLOBAL_SPAN_NEUPRINT
+from preprocessing import preprocess_neuron, GLOBAL_SPAN_NEUPRINT, _read_swc
 
 # ── settings ──────────────────────────────────────────────────────────────────
 CSV_PATH  = 'neuprint_optic_lobe_neurons.csv'
@@ -40,33 +40,36 @@ PROJ_LABELS = ['Skeleton', 'Voxel XY', 'Voxel XZ', 'Voxel YZ']
 
 def load_swc(path):
     """
-    Parse an SWC file into node coords and parent indices.
+    Parse an SWC file into node coords and parent row-indices.
+    Uses preprocessing._read_swc which handles both 6-col (neuPrint)
+    and 7-col (standard) formats.
 
     Returns
     -------
     coords  : np.ndarray (N, 3)  — x, y, z in file units
-    parents : np.ndarray (N,)    — parent index into coords (-1 = root)
+    parents : np.ndarray (N,)    — parent row index into coords (-1 = root)
     """
-    rows = []
-    with open(path) as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith('#'):
-                continue
-            parts = line.split()
-            # SWC columns: idx type x y z radius parent
-            rows.append((int(parts[0]), float(parts[2]),
-                         float(parts[3]), float(parts[4]),
-                         int(parts[6])))
+    import pandas as pd
 
-    idx_arr    = np.array([r[0] for r in rows])
-    coords     = np.array([[r[1], r[2], r[3]] for r in rows], dtype=np.float32)
-    parent_ids = np.array([r[4] for r in rows])
+    # read raw file to get node IDs alongside coords + parent IDs
+    df = pd.read_csv(path, sep=r'\s+', comment='#', header=None, engine='c')
+    n  = len(df.columns)
 
-    # map from SWC node id → row index
-    id_to_row = {nid: i for i, nid in enumerate(idx_arr)}
+    if n >= 7:
+        # standard: id | type | x | y | z | radius | parent
+        node_ids   = df.iloc[:, 0].values.astype(int)
+        coords     = df.iloc[:, 2:5].values.astype(np.float32)
+        parent_ids = df.iloc[:, 6].values.astype(int)
+    else:
+        # neuPrint 6-col: id | x | y | z | radius | parent
+        node_ids   = df.iloc[:, 0].values.astype(int)
+        coords     = df.iloc[:, 1:4].values.astype(np.float32)
+        parent_ids = df.iloc[:, 5].values.astype(int)
 
-    # build parent row indices (-1 for root)
+    # map SWC node id → row index
+    id_to_row = {nid: i for i, nid in enumerate(node_ids)}
+
+    # convert parent SWC ids → row indices (-1 stays -1)
     parents = np.array([
         id_to_row[pid] if pid != -1 else -1
         for pid in parent_ids
@@ -200,8 +203,7 @@ def main():
                 ax.set_title(PROJ_LABELS[col_i + 1], fontsize=9, pad=4)
 
     fig.suptitle(
-        'Raw SWC Skeleton vs.\ '
-        r'$64^3$ Voxelized Grid — Six Optic Lobe Cell Types',
+        r'Raw SWC Skeleton vs.\ $64^3$ Voxelized Grid — Six Optic Lobe Cell Types',
         fontsize=11, y=1.01,
     )
 
