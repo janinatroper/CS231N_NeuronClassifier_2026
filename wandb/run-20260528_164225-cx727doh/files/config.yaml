@@ -1,0 +1,79 @@
+_wandb:
+    value:
+        cli_version: 0.27.0
+        e:
+            iab72qqop7muepylg9zfi1n6eqs4yhjh:
+                apple:
+                    ecpuCores: 6
+                    gpuCores: 10
+                    macModel: Mac16,13
+                    memoryGb: 16
+                    name: Apple M4
+                    pcpuCores: 4
+                    ramTotalBytes: "17179869184"
+                    swapTotalBytes: "9663676416"
+                codePath: train_pointconv.py
+                codePathLocal: train_pointconv.py
+                cpu_count: 10
+                cpu_count_logical: 10
+                disk:
+                    /:
+                        total: "245107195904"
+                        used: "218026725376"
+                email: ryanhxhe@gmail.com
+                executable: /Users/ryanhe/anaconda3/envs/neuron_classifier/bin/python
+                git:
+                    commit: dafcd7ce0a9009cc64a95356d14071f7c9f74fb1
+                    remote: git@github.com:janinatroper/NeuronClassifier.git
+                host: Ryans-MacBook-Air-2.local
+                memory:
+                    total: "17179869184"
+                os: macOS-26.3.1-arm64-arm-64bit-Mach-O
+                program: /Users/ryanhe/Ryan/CS231N/NeuronClassifier/train_pointconv.py
+                python: CPython 3.14.5
+                root: /Users/ryanhe/Ryan/CS231N/NeuronClassifier
+                startedAt: "2026-05-28T23:42:25.108382Z"
+                writerId: iab72qqop7muepylg9zfi1n6eqs4yhjh
+        m: []
+        python_version: 3.14.5
+        t:
+            "1":
+                - 1
+                - 5
+                - 49
+                - 53
+            "2":
+                - 1
+                - 5
+                - 49
+                - 53
+            "3":
+                - 2
+                - 16
+                - 61
+            "4": 3.14.5
+            "5": 0.27.0
+            "12": 0.27.0
+            "13": darwin-arm64
+batch_size:
+    value: 16
+device:
+    value: mps
+epochs:
+    value: 30
+label_smoothing:
+    value: 0.1
+lr:
+    value: 0.001
+n_classes:
+    value: 38
+n_params:
+    value: 955462
+n_points:
+    value: 1024
+optimizer:
+    value: AdamW
+scheduler:
+    value: CosineAnnealing
+weight_decay:
+    value: 0.0001

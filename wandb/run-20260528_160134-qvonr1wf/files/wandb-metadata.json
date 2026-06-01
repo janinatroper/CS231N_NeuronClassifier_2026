@@ -1,0 +1,38 @@
+{
+  "os": "macOS-26.3.1-arm64-arm-64bit-Mach-O",
+  "python": "CPython 3.14.5",
+  "startedAt": "2026-05-28T23:01:34.478291Z",
+  "program": "/Users/ryanhe/Ryan/CS231N/NeuronClassifier/train_pointconv.py",
+  "codePath": "train_pointconv.py",
+  "codePathLocal": "train_pointconv.py",
+  "git": {
+    "remote": "git@github.com:janinatroper/NeuronClassifier.git",
+    "commit": "dafcd7ce0a9009cc64a95356d14071f7c9f74fb1"
+  },
+  "email": "ryanhxhe@gmail.com",
+  "root": "/Users/ryanhe/Ryan/CS231N/NeuronClassifier",
+  "host": "Ryans-MacBook-Air-2.local",
+  "executable": "/Users/ryanhe/anaconda3/envs/neuron_classifier/bin/python",
+  "cpu_count": 10,
+  "cpu_count_logical": 10,
+  "disk": {
+    "/": {
+      "total": "245107195904",
+      "used": "216968564736"
+    }
+  },
+  "memory": {
+    "total": "17179869184"
+  },
+  "apple": {
+    "name": "Apple M4",
+    "ecpuCores": 6,
+    "pcpuCores": 4,
+    "gpuCores": 10,
+    "memoryGb": 16,
+    "swapTotalBytes": "8589934592",
+    "ramTotalBytes": "17179869184",
+    "macModel": "Mac16,13"
+  },
+  "writerId": "o0b5y8xgqt05fl6dclm9tqr62rp18tqj"
+}

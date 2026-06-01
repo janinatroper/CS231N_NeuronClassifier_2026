@@ -62,8 +62,14 @@ def _download_dataset(cache_dir: str = _DEFAULT_CACHE, token: str = None) -> str
     """
     from huggingface_hub import snapshot_download
 
+    skeletons = os.path.join(cache_dir, "skeletons")
+    if os.path.isdir(skeletons) and any(
+        f.endswith(".swc") for _, _, files in os.walk(skeletons) for f in files
+    ):
+        print(f"[HFNeuPrint] Using existing cache at {cache_dir}")
+        return cache_dir
+
     hf_token = token or os.environ.get("HF_TOKEN") or _load_token_from_dotenv()
-    print(f"[HFNeuPrint] Using HF token: {hf_token if hf_token else '<none>'}")
     print(f"[HFNeuPrint] Downloading / verifying cache at {cache_dir} ...")
     local_dir = snapshot_download(
         repo_id=HF_REPO_ID,

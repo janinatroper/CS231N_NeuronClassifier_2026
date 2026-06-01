@@ -154,8 +154,9 @@ class PointConvClassifier(nn.Module):
     dropout  : dropout probability in the FC head
     """
 
-    def __init__(self, num_classes: int, n_points: int = 1024, dropout: float = 0.4):
+    def __init__(self, num_classes: int, n_points: int = 1024, dropout: float = 0.4, pos_dim: int = 6):
         super().__init__()
+        self.pos_dim = pos_dim
 
         # Radii are in normalised coords (point cloud scaled to [-1, 1]).
         self.sa1 = PointConvSA(n_sample=512, radius=0.10, k=32,  in_ch=0,   mlp_chs=[32, 32, 64])
@@ -164,7 +165,7 @@ class PointConvClassifier(nn.Module):
 
         # Global feature: MLP → max + avg pool
         self.global_mlp, g_ch = _mlp_block(256 + 3, [256, 512])
-        global_feat_dim = g_ch * 2   # max ‖ avg
+        global_feat_dim = g_ch * 2 + pos_dim   # max ‖ avg ‖ synapse position
 
         self.classifier = nn.Sequential(
             nn.Linear(global_feat_dim, 512),
@@ -178,9 +179,10 @@ class PointConvClassifier(nn.Module):
             nn.Linear(256, num_classes),
         )
 
-    def forward(self, xyz: torch.Tensor) -> torch.Tensor:
+    def forward(self, xyz: torch.Tensor, pos: torch.Tensor = None) -> torch.Tensor:
         """
         xyz : (B, N, 3), values in [-1, 1]
+        pos : (B, 6) normalized synapse position vector, or None → zeros
         Returns logits (B, num_classes)
         """
         xyz1, f1 = self.sa1(xyz)
@@ -192,6 +194,11 @@ class PointConvClassifier(nn.Module):
         x = torch.cat([xyz3, f3], dim=-1)                 # (B, M, 3+256)
         x = self.global_mlp(x.reshape(B * M, -1)).reshape(B, M, -1)
         g = torch.cat([x.max(1).values, x.mean(1)], dim=-1)  # (B, 1024)
+
+        if self.pos_dim > 0:
+            if pos is None:
+                pos = torch.zeros(B, self.pos_dim, device=xyz.device, dtype=xyz.dtype)
+            g = torch.cat([g, pos], dim=-1)               # (B, 1024 + pos_dim)
 
         return self.classifier(g)
 
