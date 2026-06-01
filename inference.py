@@ -94,10 +94,18 @@ def load_model(checkpoint_path, device):
 # ─── position extraction (shape_pos only) ────────────────────────────────────
 
 def build_synapse_lookup(synapse_csv, dataset):
-    """Load synapse CSV into a dict keyed by neuron ID."""
+    """Load synapse CSV into a dict keyed by neuron ID.
+
+    Key type matches what extract_synapse_position expects:
+      neuPrint → int  (extract_synapse_position does int(neuron_id))
+      FlyWire  → str  (extract_synapse_position does str(neuron_id))
+    """
     id_col = 'body_id' if dataset == 'neuprint' else 'root_id'
-    df     = pd.read_csv(synapse_csv, dtype={id_col: str})
-    df[id_col] = df[id_col].str.strip()
+    df     = pd.read_csv(synapse_csv)
+    if dataset == 'neuprint':
+        df[id_col] = df[id_col].astype(int)   # int keys — matches int(neuron_id)
+    else:
+        df[id_col] = df[id_col].astype(str).str.strip()  # str keys for FlyWire
     return df.set_index(id_col).to_dict('index')
 
 
@@ -173,7 +181,14 @@ def run_one_model(swc_files, swc_dir, net, class_names, model_type,
         stem      = fname.replace('.swc', '')
         true_type = true_type_map.get(stem)
 
-        preds = predict_one(swc_path, stem, net, class_names, model_type,
+        # neuPrint filenames are '{type}_{body_id}.swc' (e.g. 'C2_46214.swc')
+        # We need just the body_id part for the synapse lookup
+        if dataset == 'neuprint':
+            neuron_id = stem.rsplit('_', 1)[-1]  # '46214'
+        else:
+            neuron_id = stem   # FlyWire: stem is already the root_id
+
+        preds = predict_one(swc_path, neuron_id, net, class_names, model_type,
                             device, global_span, flip_midline,
                             pos_dataset, cache_dir, synapse_lookup, dataset, top_k)
         if preds is None:
