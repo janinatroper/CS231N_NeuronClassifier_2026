@@ -578,6 +578,10 @@ def main():
                    help="Normalize each neuron to its own bounding box instead of "
                         "a fixed global span. Makes voxel representations scale-invariant "
                         "and comparable across datasets (for cross-dataset transfer).")
+    p.add_argument("--skeleton-dir",   default=None,
+                   help="Override skeleton directory from DATASET_CONFIGS.")
+    p.add_argument("--cache-dir",      default=None,
+                   help="Override voxel cache directory from DATASET_CONFIGS.")
     args = p.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -585,9 +589,13 @@ def main():
     print(f"Device: {device} | Dataset: {args.dataset.upper()} | Epochs: {args.epochs}")
 
     # ── Load full dataset ─────────────────────────────────────────────────────
-    cfg   = DATASET_CONFIGS[args.dataset]
-    csv   = args.csv or cfg["csv"]
-    skel  = cfg["skeleton_dir"]
+    cfg  = DATASET_CONFIGS[args.dataset].copy()   # copy so we don't mutate global
+    if args.skeleton_dir:
+        cfg["skeleton_dir"] = args.skeleton_dir
+    if args.cache_dir:
+        cfg["cache_dir"] = args.cache_dir
+    csv  = args.csv or cfg["csv"]
+    skel = cfg["skeleton_dir"]
 
     df = pd.read_csv(csv)
     df['type'] = df['type'].astype(str).str.strip()
