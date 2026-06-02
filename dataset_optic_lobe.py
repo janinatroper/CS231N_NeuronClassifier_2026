@@ -60,6 +60,7 @@ class OpticLobeDataset(Dataset):
                  syn_id_col="body_id", syn_dataset="neuprint",
                  grid_size=64, augment=False,
                  global_span=GLOBAL_SPAN_NEUPRINT,
+                 bbox_norm=False,
                  synapse_df=None):
         """
         syn_id_col  : ID column name in the synapse CSV ('root_id' for FlyWire,
@@ -77,6 +78,7 @@ class OpticLobeDataset(Dataset):
         self.grid_size    = grid_size
         self.augment      = augment
         self.global_span  = global_span
+        self.bbox_norm    = bbox_norm
 
         # Build O(1) lookup dict from synapse DataFrame if provided
         if synapse_df is not None:
@@ -103,7 +105,8 @@ class OpticLobeDataset(Dataset):
 
             voxels = preprocess_neuron(swc_path, grid_size=self.grid_size,
                                        cache_dir=self.cache_dir,
-                                       global_span=self.global_span)
+                                       global_span=self.global_span,
+                                       bbox_norm=self.bbox_norm)
 
             if self.synapse_lookup is not None:
                 # Synapse-based position: [post_centroid(3), pre_centroid(3)]
@@ -166,7 +169,8 @@ def prepare_optic_lobe_data(dataset="neuprint",
                              csv_path=None,
                              batch_size=16,
                              limit=None,
-                             synapse_csv=None):
+                             synapse_csv=None,
+                             bbox_norm=False):
     """
     Loads skeleton CSV for the chosen dataset, splits 80/10/10, returns DataLoaders.
 
@@ -240,6 +244,7 @@ def prepare_optic_lobe_data(dataset="neuprint",
             syn_dataset=cfg["syn_dataset"],  # from DATASET_CONFIGS, driven by --dataset flag
             augment=augment,
             global_span=cfg["global_span"],
+            bbox_norm=bbox_norm,
             synapse_df=synapse_df,
         )
         ds.label_to_idx = label_to_idx

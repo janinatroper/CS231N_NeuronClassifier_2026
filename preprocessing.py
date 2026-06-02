@@ -89,14 +89,32 @@ GLOBAL_SPAN_NEUPRINT = 16000.0   # neuprint optic-lobe:v1.1 coords
 GLOBAL_SPAN_FLYWIRE  = 320000.0  # FlyWire 4 nm-voxel coords
 
 
-def voxelize(coords, grid_size=64, global_span=GLOBAL_SPAN_NEUPRINT):
-    """Converts (N,3) coordinates into a binary (grid_size)^3 occupancy grid."""
+def voxelize(coords, grid_size=64, global_span=GLOBAL_SPAN_NEUPRINT,
+             bbox_norm=False):
+    """Converts (N,3) coordinates into a binary (grid_size)^3 occupancy grid.
+
+    bbox_norm=False (default): use fixed global_span — scale is preserved,
+        so the CNN sees neurons at the same physical scale they were trained on.
+    bbox_norm=True: scale each neuron to its own bounding box — every neuron
+        fills the full grid regardless of physical size.  Loses absolute scale
+        but makes representations comparable across datasets (useful for
+        cross-dataset transfer experiments).
+    """
     voxel_grid = np.zeros((grid_size, grid_size, grid_size), dtype=np.float32)
     if len(coords) == 0:
         return voxel_grid
 
     coords = coords - np.mean(coords, axis=0)
-    coords = np.clip(coords / global_span, -1.0, 1.0)
+
+    if bbox_norm:
+        # scale to the neuron's own extent — largest abs coord fills ±1
+        span = np.max(np.abs(coords))
+        if span < 1e-6:   # degenerate neuron (single point)
+            return voxel_grid
+    else:
+        span = global_span
+
+    coords = np.clip(coords / span, -1.0, 1.0)
 
     norm_coords = (coords + 1.0) / 2.0 * (grid_size - 1.001)
     indices     = np.floor(norm_coords).astype(int)
@@ -106,17 +124,27 @@ def voxelize(coords, grid_size=64, global_span=GLOBAL_SPAN_NEUPRINT):
 
 
 def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache",
-                      global_span=GLOBAL_SPAN_NEUPRINT):
+                      global_span=GLOBAL_SPAN_NEUPRINT, bbox_norm=False):
     """Full pipeline: SWC → PCA-aligned voxel grid. Result is cached.
 
     global_span : use GLOBAL_SPAN_NEUPRINT or GLOBAL_SPAN_FLYWIRE depending
                   on the coordinate system of the dataset.
+    bbox_norm   : if True, scale each neuron to its own bounding box instead
+                  of using global_span.  Cache files are named separately so
+                  both modes can coexist in the same cache directory.
     """
     os.makedirs(cache_dir, exist_ok=True)
-    span_tag   = int(global_span)
+
+    # separate cache filenames for each mode so they don't collide
+    if bbox_norm:
+        suffix = f'_voxels_{grid_size}_bbox.npy'
+    else:
+        span_tag = int(global_span)
+        suffix   = f'_voxels_{grid_size}_span{span_tag}.npy'
+
     cache_path = os.path.join(
         cache_dir,
-        os.path.basename(swc_path).replace('.swc', f'_voxels_{grid_size}_span{span_tag}.npy')
+        os.path.basename(swc_path).replace('.swc', suffix)
     )
 
     if os.path.exists(cache_path):
@@ -127,7 +155,8 @@ def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache",
 
     coords  = parse_swc(swc_path)
     aligned = center_and_align(coords)
-    voxels  = voxelize(aligned, grid_size=grid_size, global_span=global_span)
+    voxels  = voxelize(aligned, grid_size=grid_size,
+                       global_span=global_span, bbox_norm=bbox_norm)
 
     try:
         np.save(cache_path, voxels)

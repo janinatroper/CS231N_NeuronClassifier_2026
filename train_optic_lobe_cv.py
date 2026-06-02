@@ -66,7 +66,8 @@ def make_model(model_type, num_classes, device):
         return ShapePosModel(num_classes=num_classes).to(device)
 
 
-def make_loader(split_df, cfg, label_to_idx, synapse_df, batch_size, augment):
+def make_loader(split_df, cfg, label_to_idx, synapse_df, batch_size, augment,
+                bbox_norm=False):
     ds = OpticLobeDataset(
         split_df,
         skeleton_dir=cfg["skeleton_dir"],
@@ -77,6 +78,7 @@ def make_loader(split_df, cfg, label_to_idx, synapse_df, batch_size, augment):
         syn_dataset=cfg["syn_dataset"],  # driven by --dataset flag via DATASET_CONFIGS
         augment=augment,
         global_span=cfg["global_span"],
+        bbox_norm=bbox_norm,
         synapse_df=synapse_df,
     )
     ds.label_to_idx = label_to_idx
@@ -572,6 +574,10 @@ def main():
     p.add_argument("--out-dir",      default="logs_cv")
     p.add_argument("--shuffle-control", action="store_true",
                    help="Run shuffle-label sanity check after each model")
+    p.add_argument("--bbox-norm",       action="store_true",
+                   help="Normalize each neuron to its own bounding box instead of "
+                        "a fixed global span. Makes voxel representations scale-invariant "
+                        "and comparable across datasets (for cross-dataset transfer).")
     args = p.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -677,9 +683,9 @@ def main():
             cw = class_weights_from_df(train_df, unique_labels, device)
 
             train_loader = make_loader(train_df, cfg, label_to_idx, synapse_df,
-                                       args.batch, augment=True)
+                                       args.batch, augment=True,  bbox_norm=args.bbox_norm)
             val_loader   = make_loader(val_df,   cfg, label_to_idx, synapse_df,
-                                       args.batch, augment=False)
+                                       args.batch, augment=False, bbox_norm=args.bbox_norm)
 
             best_val_f1, best_epoch, vp, vt, vprob = train_fold(
                 model_type, train_loader, val_loader, cw,
@@ -727,14 +733,14 @@ def main():
               f"for {mean_best_epoch} epochs...")
         dev_cw     = class_weights_from_df(dev_df, unique_labels, device)
         dev_loader = make_loader(dev_df, cfg, label_to_idx, synapse_df,
-                                 args.batch, augment=True)
+                                 args.batch, augment=True,  bbox_norm=args.bbox_norm)
         final_model = retrain_on_dev(model_type, dev_loader, dev_cw,
                                      num_classes, device, mean_best_epoch)
 
         # ── STEP 4: Evaluate ONCE on held-out test set ─────────────────────────
         print(f"\n  Evaluating on held-out test set ({len(test_df)} neurons)...")
         test_loader = make_loader(test_df, cfg, label_to_idx, synapse_df,
-                                  args.batch, augment=False)
+                                  args.batch, augment=False, bbox_norm=args.bbox_norm)
 
         final_model.eval()
         preds_all, targets_all, probs_all = [], [], []

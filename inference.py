@@ -138,10 +138,11 @@ def get_position(swc_path, neuron_id, cache_dir, flip_midline,
 
 def predict_one(swc_path, neuron_id, net, class_names, model_type,
                 device, global_span, flip_midline, pos_dataset,
-                cache_dir, synapse_lookup, dataset, top_k):
+                cache_dir, synapse_lookup, dataset, top_k, bbox_norm=False):
     """Voxelize (+ position for shape_pos) and return top-k predictions."""
     voxels = preprocess_neuron(swc_path, grid_size=64,
-                               cache_dir=cache_dir, global_span=global_span)
+                               cache_dir=cache_dir, global_span=global_span,
+                               bbox_norm=bbox_norm)
     if voxels.sum() == 0:
         return None
 
@@ -168,7 +169,8 @@ def predict_one(swc_path, neuron_id, net, class_names, model_type,
 
 def run_one_model(swc_files, swc_dir, net, class_names, model_type,
                   device, global_span, flip_midline, pos_dataset,
-                  cache_dir, synapse_lookup, dataset, top_k, true_type_map):
+                  cache_dir, synapse_lookup, dataset, top_k, true_type_map,
+                  bbox_norm=False):
     """Run inference for all SWCs with one model. Returns DataFrame."""
     rows, failed = [], []
 
@@ -190,7 +192,8 @@ def run_one_model(swc_files, swc_dir, net, class_names, model_type,
 
         preds = predict_one(swc_path, neuron_id, net, class_names, model_type,
                             device, global_span, flip_midline,
-                            pos_dataset, cache_dir, synapse_lookup, dataset, top_k)
+                            pos_dataset, cache_dir, synapse_lookup, dataset, top_k,
+                            bbox_norm=bbox_norm)
         if preds is None:
             failed.append(fname)
             continue
@@ -273,6 +276,9 @@ def main():
                    help='Top-k predictions per neuron (default: 5)')
     p.add_argument('--cpu',        action='store_true',
                    help='Force CPU even if GPU available')
+    p.add_argument('--bbox-norm',  action='store_true',
+                   help='Normalize each neuron to its own bounding box instead of '
+                        'a fixed global span. Must match the flag used during training.')
     args = p.parse_args()
 
     os.makedirs(args.out_dir,  exist_ok=True)
@@ -358,6 +364,7 @@ def main():
             dataset        = args.dataset,
             top_k          = args.top_k,
             true_type_map  = true_type_map,
+            bbox_norm      = args.bbox_norm,
         )
 
         # Save per-model CSV
