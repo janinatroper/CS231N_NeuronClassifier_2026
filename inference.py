@@ -318,9 +318,10 @@ def main():
     print()
 
     if args.type_csv and os.path.exists(args.type_csv):
-        meta = pd.read_csv(args.type_csv, dtype={'root_id': str})
-        meta['root_id'] = meta['root_id'].str.strip()
-        true_type_map   = dict(zip(meta['root_id'], meta['type']))
+        meta  = pd.read_csv(args.type_csv)
+        # Key by filename stem (works for both neuPrint and FlyWire CSVs)
+        stems = meta['filename'].str.replace('.swc', '', regex=False)
+        true_type_map = dict(zip(stems, meta['type']))
         print(f"Known types  : {len(true_type_map)} neurons from {args.type_csv}")
 
     # Synapse lookup for shape_pos
