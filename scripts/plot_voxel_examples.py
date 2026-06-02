@@ -202,11 +202,6 @@ def main():
             if row_i == 0:
                 ax.set_title(PROJ_LABELS[col_i + 1], fontsize=9, pad=4)
 
-    fig.suptitle(
-        r'Raw SWC Skeleton vs.\ $64^3$ Voxelized Grid — Six Optic Lobe Cell Types',
-        fontsize=11, y=1.01,
-    )
-
     plt.savefig(OUT_PATH, dpi=200, bbox_inches='tight')
     print(f"\nSaved → {OUT_PATH}")
 
