@@ -73,7 +73,7 @@ def plot_per_class_accuracy(df, out_dir):
     labeled  = labeled[labeled['true_type'].isin(counts[counts >= 5].index)]
 
     per_class = (labeled.groupby('true_type')
-                 .apply(lambda g: (g['pred_top1'] == g['true_type']).mean(),
+                 .apply(lambda g: (g['pred_top1'] == g.name).mean(),
                         include_groups=False))
     ns        = labeled['true_type'].value_counts()
 
