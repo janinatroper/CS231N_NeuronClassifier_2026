@@ -4,22 +4,27 @@ modal_train.py — Run neuPrint 3D CNN training on Modal GPU.
 Usage (from local Mac, in NeuronClassifier repo):
     modal run modal_train.py --model shape_only
     modal run modal_train.py --model shape_pos
-    modal run modal_train.py --model all
 
-Results are saved to Modal Volume 'neuron-data' under /results/
-and also downloaded to ~/Desktop/modal_results/ when done.
+Results are saved to Modal Volume 'neuron-data' under /data/results_<model>/
+Download with:
+    modal volume get neuron-data /data/results_shape_only/ ~/Desktop/modal_results/
 """
 
-import os
 import modal
+from pathlib import Path
 
 # ── Modal setup ───────────────────────────────────────────────────────────────
-app   = modal.App("neuron-classifier")
-vol   = modal.Volume.from_name("neuron-data")
+app = modal.App("neuron-classifier")
+vol = modal.Volume.from_name("neuron-data")
+
+# Upload local repo code directly — no git clone needed, no auth issues
+repo_mount = modal.Mount.from_local_dir(
+    Path(__file__).parent,
+    remote_path="/repo",
+)
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .apt_install("git")
     .pip_install(
         "torch==2.4.1",
         "torchvision",
@@ -38,6 +43,7 @@ image = (
     image=image,
     gpu="T4",
     volumes={"/data": vol},
+    mounts=[repo_mount],
     timeout=60 * 60 * 12,   # 12 hour max
     memory=32768,            # 32 GB RAM
 )
@@ -46,22 +52,7 @@ def train(model_type: str = "shape_only", epochs: int = 40, bbox_norm: bool = Fa
     import sys
     import os
 
-    # ── clone repo ────────────────────────────────────────────────────────────
-    print("Cloning NeuronClassifier repo...")
-    subprocess.run([
-        "git", "clone",
-        "https://github.com/troper01/NeuronClassifier.git",
-        "/repo"
-    ], check=True)
-
     os.chdir("/repo")
-
-    # ── symlink data into repo ────────────────────────────────────────────────
-    # CSVs expected in repo root
-    os.symlink("/data/csvs/neuprint_optic_lobe_neurons.csv",
-               "/repo/neuprint_optic_lobe_neurons.csv")
-    os.symlink("/data/csvs/neuprint_synapse_positions.csv",
-               "/repo/neuprint_synapse_positions.csv")
 
     # ── build command ─────────────────────────────────────────────────────────
     out_dir = f"/data/results_{model_type}"
@@ -73,7 +64,8 @@ def train(model_type: str = "shape_only", epochs: int = 40, bbox_norm: bool = Fa
         "--model",        model_type,
         "--epochs",       str(epochs),
         "--no-limit",
-        "--synapse-csv",  "neuprint_synapse_positions.csv",
+        "--csv",          "/data/csvs/neuprint_optic_lobe_neurons.csv",
+        "--synapse-csv",  "/data/csvs/neuprint_synapse_positions.csv",
         "--skeleton-dir", "/data/skeletons",
         "--cache-dir",    "/data/voxel_cache",
         "--out-dir",      out_dir,
@@ -87,7 +79,7 @@ def train(model_type: str = "shape_only", epochs: int = 40, bbox_norm: bool = Fa
     if result.returncode != 0:
         raise RuntimeError(f"Training failed with return code {result.returncode}")
 
-    print(f"\nTraining complete. Results saved to Modal volume at {out_dir}")
+    print(f"\nTraining complete. Results in Modal volume at {out_dir}")
     vol.commit()
     return out_dir
 
