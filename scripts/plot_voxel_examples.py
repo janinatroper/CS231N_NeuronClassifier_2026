@@ -31,7 +31,7 @@ CACHE_DIR = '/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_opt
 OUT_PATH  = 'figures/voxel_examples.png'
 
 # Cell types to show — pick visually distinct ones
-TYPES = ['T4a', 'Mi1', 'C2', 'L1', 'Tm1', 'T1']
+TYPES = ['T4a', 'Mi1', 'C2']
 
 PROJ_LABELS = ['Skeleton', 'Voxel XY', 'Voxel XZ', 'Voxel YZ']
 
