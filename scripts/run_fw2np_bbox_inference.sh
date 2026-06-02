@@ -12,11 +12,24 @@
 module load py-pytorch/2.4.1_py312
 cd ~/NeuronClassifier
 
+MODEL=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results_bbox_neuprint/shape_only_final_model.pt
+OUT=/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results_fw2np_bbox
+SAMPLE=flywire_right_shared.csv
+
+# Step 1: build filtered sample CSV (right lobe + shared classes only)
+echo "Building filtered FlyWire sample CSV..."
+python3 scripts/make_flywire_sample.py \
+    --flywire-csv flywire_optic_lobe_neurons.csv \
+    --neuprint-model ${MODEL} \
+    --out ${SAMPLE}
+
+# Step 2: run inference on filtered sample
+echo "Running inference..."
 python3 inference.py \
-    --checkpoint /oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results_bbox_neuprint/shape_only_final_model.pt \
+    --checkpoint ${MODEL} \
     --swc-dir /oak/stanford/groups/trc/data/Janina/MedullaClassifier/flyWire_optic_lobe_data \
     --dataset flywire \
-    --type-csv flywire_optic_lobe_neurons.csv \
+    --sample-csv ${SAMPLE} \
     --bbox-norm \
     --cache-dir /oak/stanford/groups/trc/data/Janina/MedullaClassifier/flyWire_optic_lobe_data/voxel_cache_bbox \
-    --out-dir /oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/results_fw2np_bbox
+    --out-dir ${OUT}_filtered
