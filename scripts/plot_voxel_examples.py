@@ -29,9 +29,11 @@ CSV_PATH  = 'neuprint_optic_lobe_neurons.csv'
 SKEL_DIR  = '/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/skeletons'
 CACHE_DIR = '/oak/stanford/groups/trc/data/Janina/MedullaClassifier/neuPrint_optic_lobe_data/voxel_cache'
 OUT_PATH  = 'figures/voxel_examples.png'
+OUT_PATH_C2 = 'figures/voxel_examples_C2.png'
 
 # Cell types to show — pick visually distinct ones
 TYPES = ['T4a', 'Mi1', 'C2']
+TYPES_C2 = ['C2']
 
 PROJ_LABELS = ['Skeleton', 'Voxel XY', 'Voxel XZ', 'Voxel YZ']
 
@@ -204,6 +206,56 @@ def main():
 
     plt.savefig(OUT_PATH, dpi=200, bbox_inches='tight')
     print(f"\nSaved → {OUT_PATH}")
+
+    # ── C2-only figure ────────────────────────────────────────────────────────
+    fig2 = plt.figure(figsize=((n_cols + 0.5) * 2.0, 1 * 2.0))
+    gs2  = gridspec.GridSpec(
+        1, n_cols + 1,
+        figure=fig2,
+        wspace=0.06, hspace=0.08,
+        width_ratios=[0.2] + [1] * n_cols,
+    )
+
+    print(f"  Processing C2 (single)...", end=' ', flush=True)
+    try:
+        swc_path        = load_one(df, 'C2', SKEL_DIR)
+        coords, parents = load_swc(swc_path)
+        voxels          = preprocess_neuron(
+            swc_path,
+            grid_size=64,
+            cache_dir=CACHE_DIR,
+            global_span=GLOBAL_SPAN_NEUPRINT,
+        )
+        print(f"nodes={len(coords)}  occupied voxels={voxels.sum()}")
+
+        ax_lbl = fig2.add_subplot(gs2[0, 0])
+        ax_lbl.text(0.5, 0.5, 'C2',
+                    ha='center', va='center',
+                    fontsize=11, fontweight='bold',
+                    transform=ax_lbl.transAxes)
+        ax_lbl.axis('off')
+
+        ax_sk = fig2.add_subplot(gs2[0, 1])
+        plot_skeleton_ax(ax_sk, coords, parents, xi=0, yi=1)
+        ax_sk.set_facecolor('#f8f8f8')
+        for spine in ax_sk.spines.values():
+            spine.set_linewidth(0.5); spine.set_color('#aaaaaa')
+        ax_sk.set_title(PROJ_LABELS[0], fontsize=9, pad=4)
+
+        for col_i, axis in enumerate([2, 1, 0]):
+            proj = max_proj(voxels, axis=axis)
+            ax   = fig2.add_subplot(gs2[0, col_i + 2])
+            ax.imshow(proj, cmap='gray_r', origin='lower', interpolation='nearest')
+            ax.set_xticks([]); ax.set_yticks([])
+            for spine in ax.spines.values():
+                spine.set_linewidth(0.5); spine.set_color('#aaaaaa')
+            ax.set_title(PROJ_LABELS[col_i + 1], fontsize=9, pad=4)
+
+    except Exception as e:
+        print(f"SKIP ({e})")
+
+    plt.savefig(OUT_PATH_C2, dpi=200, bbox_inches='tight')
+    print(f"Saved → {OUT_PATH_C2}")
 
 
 if __name__ == '__main__':
