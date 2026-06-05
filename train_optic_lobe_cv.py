@@ -13,7 +13,7 @@ Protocol:
        - Accuracy, Macro F1, Confusion matrix, Per-class report
 
 Usage:
-    python train_optic_lobe_cv.py --dataset neuprint --model all --no-limit --epochs 30
+    python train_optic_lobe_cv.py --dataset neuprint --model all --no-limit --epochs 40
     python train_optic_lobe_cv.py --dataset neuprint --synapse-csv neuprint_synapse_positions.csv
 """
 import argparse
@@ -41,7 +41,7 @@ from model_pos import Neuron3DCNN as ShapePosModel
 from preprocessing import GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE
 
 
-# ── Position-only MLP ─────────────────────────────────────────────────────────
+# Position-only MLP
 
 class PosOnlyModel(nn.Module):
     def __init__(self, num_classes):
@@ -55,7 +55,7 @@ class PosOnlyModel(nn.Module):
         return self.net(pos)
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
+# Helpers
 
 def make_model(model_type, num_classes, device):
     if model_type == "shape_only":
@@ -74,8 +74,8 @@ def make_loader(split_df, cfg, label_to_idx, synapse_df, batch_size, augment,
         cache_dir=cfg["cache_dir"],
         flip_midline=cfg["flip_midline"],
         pos_dataset=cfg["pos_dataset"],
-        syn_id_col=cfg["syn_id_col"],    # driven by --dataset flag via DATASET_CONFIGS
-        syn_dataset=cfg["syn_dataset"],  # driven by --dataset flag via DATASET_CONFIGS
+        syn_id_col=cfg["syn_id_col"], # driven by --dataset flag via DATASET_CONFIGS
+        syn_dataset=cfg["syn_dataset"],# driven by --dataset flag via DATASET_CONFIGS
         augment=augment,
         global_span=cfg["global_span"],
         bbox_norm=bbox_norm,
@@ -159,8 +159,7 @@ def compute_metrics(targets, preds, probs, class_names):
     }
 
 
-# ── Bootstrap CI on test-set metrics ─────────────────────────────────────────
-
+# Bootstrap CI on test-set metrics
 def bootstrap_ci(targets, preds, probs, class_names, n_boot=1000, ci=95, seed=42):
     """
     Resample (targets, preds, probs) with replacement n_boot times.
@@ -168,7 +167,7 @@ def bootstrap_ci(targets, preds, probs, class_names, n_boot=1000, ci=95, seed=42
     """
     rng      = np.random.default_rng(seed)
     n        = len(targets)
-    alpha    = (100 - ci) / 2          # e.g. 2.5 for 95% CI
+    alpha    = (100 - ci) / 2
     n_cls    = len(class_names)
     targets  = np.array(targets)
     preds    = np.array(preds)
@@ -206,9 +205,9 @@ def bootstrap_ci(targets, preds, probs, class_names, n_boot=1000, ci=95, seed=42
         }
     return result
 
+###### PLOTS #########
 
-# ── Confusion matrix plot ─────────────────────────────────────────────────────
-
+# Confusion matrix plot
 def save_confusion_matrix(targets, preds, class_names, save_path, title=""):
     cm      = confusion_matrix(targets, preds, labels=list(range(len(class_names))))
     cm_norm = cm.astype(float) / np.maximum(cm.sum(axis=1, keepdims=True), 1) * 100
@@ -233,7 +232,7 @@ def save_confusion_matrix(targets, preds, class_names, save_path, title=""):
     plt.close()
 
 
-# ── Per-class F1 plots ───────────────────────────────────────────────────────
+# Per-class F1 plots
 
 def save_per_class_f1(report_dict, class_names, train_counts, out_dir, model_type):
     skips = {'accuracy', 'macro avg', 'weighted avg'}
@@ -246,7 +245,7 @@ def save_per_class_f1(report_dict, class_names, train_counts, out_dir, model_typ
     f1s      = f1s[order]
     counts   = counts[order]
 
-    # ── Plot 1: sorted bar chart of per-class F1 ──────────────────────────────
+    # Plot 1: sorted bar chart of per-class F1
     fig, ax = plt.subplots(figsize=(14, max(6, len(classes) * 0.28)))
     y = np.arange(len(classes))
     ax.barh(y, f1s, color='steelblue', alpha=0.8)
@@ -262,7 +261,7 @@ def save_per_class_f1(report_dict, class_names, train_counts, out_dir, model_typ
     plt.close()
     print(f"  Per-class F1      : {path1}")
 
-    # ── Plot 2: same bars colored by training sample count ────────────────────
+    # Plot 2: same bars colored by training sample count
     norm    = plt.Normalize(vmin=counts.min(), vmax=counts.max())
     cmap    = plt.cm.YlOrRd
     colors  = cmap(norm(counts))
@@ -285,8 +284,7 @@ def save_per_class_f1(report_dict, class_names, train_counts, out_dir, model_typ
     print(f"  F1 by train count : {path2}")
 
 
-# ── Delta F1 plot: shape+pos vs shape_only ───────────────────────────────────
-
+# Delta F1 plot: shape+pos vs shape_onlY
 def save_delta_f1_plot(report_dict_shape, report_dict_pos, out_dir):
     """
     Horizontal bar chart of F1(shape+pos) - F1(shape_only) per class.
@@ -363,8 +361,7 @@ def save_delta_f1_plot(report_dict_shape, report_dict_pos, out_dir):
             print(f"    {c:<20s}  {f1_shape[c]:.3f} -> {f1_pos[c]:.3f}  (delta {deltas[c]:+.3f})")
 
 
-# ── CV summary plot ───────────────────────────────────────────────────────────
-
+# CV summary plot
 def save_cv_plot(all_fold_metrics, model_type, out_dir):
     metrics_to_plot = ['macro_f1', 'acc', 'bal_acc', 'auc_roc']
     n_folds = len(all_fold_metrics)
@@ -392,8 +389,7 @@ def save_cv_plot(all_fold_metrics, model_type, out_dir):
     print(f"  CV plot: {path}")
 
 
-# ── Train one fold ────────────────────────────────────────────────────────────
-
+# Train one fold 
 def train_fold(model_type, train_loader, val_loader, class_weights,
                num_classes, device, epochs):
     model     = make_model(model_type, num_classes, device)
@@ -423,8 +419,7 @@ def train_fold(model_type, train_loader, val_loader, class_weights,
     return best_val_f1, best_epoch, vp, vt, vprob
 
 
-# ── Retrain on full dev set ───────────────────────────────────────────────────
-
+# Retrain on full dev set 
 def retrain_on_dev(model_type, dev_loader, class_weights, num_classes, device, epochs):
     """Train on full 90% dev set for a fixed number of epochs (no val needed)."""
     model     = make_model(model_type, num_classes, device)
@@ -441,8 +436,7 @@ def retrain_on_dev(model_type, dev_loader, class_weights, num_classes, device, e
     return model
 
 
-# ── Shuffle-label control ────────────────────────────────────────────────────
-
+# Shuffle-label control 
 def run_shuffle_control(model_type, dev_df, test_df, cfg, label_to_idx,
                         synapse_df, unique_labels, num_classes, device,
                         epochs, batch_size, out_dir):
@@ -558,8 +552,7 @@ def save_shuffle_comparison_plot(real_metrics, shuf_metrics, model_type,
     print(f"  Shuffle plot      : {path}")
 
 
-# ── Main ──────────────────────────────────────────────────────────────────────
-
+# Main 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dataset",      default="neuprint", choices=["neuprint", "flywire"])
@@ -588,7 +581,7 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device} | Dataset: {args.dataset.upper()} | Epochs: {args.epochs}")
 
-    # ── Load full dataset ─────────────────────────────────────────────────────
+    # Load full dataset 
     cfg  = DATASET_CONFIGS[args.dataset].copy()   # copy so we don't mutate global
     if args.skeleton_dir:
         cfg["skeleton_dir"] = args.skeleton_dir
@@ -618,13 +611,13 @@ def main():
     class_names   = [label for label in unique_labels]
     print(f"Total: {len(df)} neurons | {num_classes} classes")
 
-    # ── Synapse positions ─────────────────────────────────────────────────────
+    #  Synapse positions 
     synapse_df = None
     if args.synapse_csv and os.path.exists(args.synapse_csv):
         synapse_df = pd.read_csv(args.synapse_csv)
         print(f"[pos] Using synapse centroids ({len(synapse_df)} neurons)")
 
-    # ── STEP 1: Fixed 10% test set, held out permanently ─────────────────────
+    # STEP 1: Fixed 10% test set, held out permanently 
     dev_df, test_df = train_test_split(df, test_size=0.1,
                                        stratify=df['type'], random_state=42)
     dev_df  = dev_df.reset_index(drop=True)
@@ -632,7 +625,7 @@ def main():
     print(f"\nDev set : {len(dev_df)} neurons (90%) — used for CV + final training")
     print(f"Test set: {len(test_df)} neurons (10%) — held out, evaluated once at the end")
 
-    # ── Per-class N audit ─────────────────────────────────────────────────────
+    # Per-class N audit 
     kf_audit = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     train_idx_f1, val_idx_f1 = next(iter(kf_audit.split(dev_df, dev_df['type'])))
     train_f1 = dev_df.iloc[train_idx_f1]['type'].value_counts()
@@ -669,14 +662,14 @@ def main():
 
     # Summary lines collected for final output file
     summary_lines  = []
-    all_report_dicts = {}   # {model_type: report_dict} — used for delta F1 plot
+    all_report_dicts = {} # {model_type: report_dict} — used for delta F1 plot
 
     for model_type in models_to_run:
         print(f"\n{'='*65}")
         print(f"  MODEL: {model_type.upper()}")
         print(f"{'='*65}")
 
-        # ── STEP 2: 5-fold stratified CV on dev set ───────────────────────────
+        #  STEP 2: 5-fold stratified CV on dev set 
         kf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
         fold_metrics = []
         best_epochs  = []
@@ -719,7 +712,7 @@ def main():
                 f.write("\nPER-CLASS METRICS\n" + "=" * 60 + "\n")
                 f.write(metrics['report'])
 
-        # ── CV Summary ────────────────────────────────────────────────────────
+        # CV Summary 
         mean_best_epoch = int(round(np.mean(best_epochs)))
         print(f"\n  CV Summary — {model_type}")
         print(f"  Mean best epoch: {mean_best_epoch}  (across folds: {best_epochs})")
@@ -736,7 +729,7 @@ def main():
 
         save_cv_plot(fold_metrics, model_type, args.out_dir)
 
-        # ── STEP 3: Retrain on full dev set (90%) ─────────────────────────────
+        # STEP 3: Retrain on full dev set (90%)
         print(f"\n  Retraining {model_type} on full dev set ({len(dev_df)} neurons) "
               f"for {mean_best_epoch} epochs...")
         dev_cw     = class_weights_from_df(dev_df, unique_labels, device)
@@ -745,7 +738,7 @@ def main():
         final_model = retrain_on_dev(model_type, dev_loader, dev_cw,
                                      num_classes, device, mean_best_epoch)
 
-        # ── STEP 4: Evaluate ONCE on held-out test set ─────────────────────────
+        # STEP 4: Evaluate ONCE on held-out test set 
         print(f"\n  Evaluating on held-out test set ({len(test_df)} neurons)...")
         test_loader = make_loader(test_df, cfg, label_to_idx, synapse_df,
                                   args.batch, augment=False, bbox_norm=args.bbox_norm)
@@ -862,7 +855,7 @@ def main():
                 _json.dump(class_names, _f)
             print(f"  Class names       : {cn_path}")
 
-        # ── Shuffle-label control ─────────────────────────────────────────────
+        # Shuffle-label control 
         if args.shuffle_control:
             shuf_metrics = run_shuffle_control(
                 model_type, dev_df, test_df, cfg, label_to_idx, synapse_df,
@@ -877,7 +870,7 @@ def main():
         summary_lines.append(f"  Bal Acc    : {test_metrics['bal_acc']:.4f}")
         summary_lines.append(f"  AUC-ROC    : {test_metrics['auc_roc']:.4f}")
 
-    # ── Delta F1 plot (shape+pos vs shape_only) ───────────────────────────────
+    # Delta F1 plot (shape+pos vs shape_only)
     if 'shape_only' in all_report_dicts and 'shape_pos' in all_report_dicts:
         print(f"\n{'='*65}")
         print("  DELTA F1 PLOT (shape+pos vs shape_only)")
@@ -886,7 +879,7 @@ def main():
                            all_report_dicts['shape_pos'],
                            args.out_dir)
 
-    # ── Final summary file ────────────────────────────────────────────────────
+    # Final summary file
     summary_path = os.path.join(args.out_dir, 'cv_summary.txt')
     with open(summary_path, 'w') as f:
         f.write("5-FOLD CV + FINAL TEST SUMMARY\n")
