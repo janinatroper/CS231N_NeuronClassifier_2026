@@ -7,11 +7,11 @@ and synapse position, trained on the neuPrint hemibrain dataset.
 
 Three model variants are compared using 5-fold cross-validation:
 
-| Model | Input | Description |
-|---|---|---|
-| `shape_only` | 64³ voxel grid | CNN on skeleton morphology alone |
-| `pos_only` | 6-dim vector | MLP on synapse position centroids alone |
-| `shape_pos` | both | CNN + position fused at classification head |
+| Model        | Input          | Description                                 |
+| ------------ | -------------- | ------------------------------------------- |
+| `shape_only` | 64³ voxel grid | CNN on skeleton morphology alone            |
+| `pos_only`   | 6-dim vector   | MLP on synapse position centroids alone     |
+| `shape_pos`  | both           | CNN + position fused at classification head |
 
 **Position encoding**: z-score normalized pre- and post-synaptic synapse
 centroids — a 6-dimensional vector per neuron retrieved from the neuPrint
@@ -19,11 +19,11 @@ synapse table.
 
 ## Results (neuPrint, 38 classes, 29,379 neurons)
 
-| Model | Test Accuracy | Test Macro F1 | CV Macro F1 (mean ± std) |
-|---|---|---|---|
-| shape_pos  | 0.946 | **0.950** | 0.936 ± 0.003 |
-| shape_only | 0.887 | 0.897 | 0.881 ± 0.006 |
-| pos_only   | 0.687 | 0.672 | 0.676 ± 0.014 |
+| Model      | Test Accuracy | Test Macro F1 | CV Macro F1 (mean ± std) |
+| ---------- | ------------- | ------------- | ------------------------ |
+| shape_pos  | 0.946         | **0.950**     | 0.936 ± 0.003            |
+| shape_only | 0.887         | 0.897         | 0.881 ± 0.006            |
+| pos_only   | 0.687         | 0.672         | 0.676 ± 0.014            |
 
 All pairwise comparisons significant by paired t-test (p < 0.001, Cohen's d > 6).
 
@@ -40,6 +40,10 @@ NeuronClassifier/
 └── scripts/
     ├── run_bbox_train.sh              # SLURM job: trains shape_only + shape_pos
     ├── plot_voxel_examples.py         # Visualize voxelized skeletons
+    ├── plot_training_curves.py        # Training curves (val loss/F1) from SLURM log
+    ├── plot_model_comparison.py       # Bar chart with significance brackets (from SLURM log)
+    ├── plot_per_class_analysis.py     # Per-class F1 and delta F1 (from results dir)
+    └── plot_shuffle_control.py        # Shuffle-label control experiment + comparison plot
 ```
 
 ## Setup
@@ -53,6 +57,7 @@ pip install -r requirements.txt
 ### 2. Prepare data
 
 You need two files in the repo root:
+
 - `neuprint_optic_lobe_neurons.csv` — neuron metadata (type, filename, body_id)
 - `neuprint_synapse_positions.csv` — synapse centroids per neuron
 
@@ -105,6 +110,7 @@ python train_optic_lobe_cv.py \
 ## Voxelization
 
 Each neuron skeleton is:
+
 1. Centered on its centroid
 2. PCA-aligned to a canonical orientation
 3. Rasterized into a 64³ binary occupancy grid at ~500 nm/voxel
@@ -121,4 +127,4 @@ python scripts/plot_voxel_examples.py
 If you use this code, please cite the neuPrint dataset:
 
 > Plaza et al. (2022). Multisynapse connectomics with dense reconstruction.
-> *Frontiers in Neural Circuits*.
+> _Frontiers in Neural Circuits_.
