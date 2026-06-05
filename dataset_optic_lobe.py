@@ -19,10 +19,9 @@ from sklearn.model_selection import train_test_split
 from preprocessing import (preprocess_neuron, extract_synapse_position,
                             GLOBAL_SPAN_NEUPRINT)
 
-# ── Dataset config ────────────────────────────────────────────────────────────
-# Skeleton and cache dirs default to env vars so they're easy to override
-# without editing code (e.g. on a cluster or cloud).
-# Pass --skeleton-dir / --cache-dir to train_optic_lobe_cv.py to override.
+# dataset config
+# skeleton and cache dirs default to env vars so they're easy to override
+# without editing code. pass --skeleton-dir / --cache-dir at the command line.
 DATASET_CONFIGS = {
     "neuprint": {
         "skeleton_dir": os.environ.get("NEUPRINT_SKEL_DIR", "skeletons/"),

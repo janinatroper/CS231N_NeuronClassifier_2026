@@ -4,8 +4,8 @@ from sklearn.decomposition import PCA
 import os
 
 
-# ── SWC parser ────────────────────────────────────────────────────────────────
-# Handles the two SWC formats we encounter:
+# SWC parser
+# handles the two SWC formats we encounter:
 #   7-col (standard): id, type, x, y, z, radius, parent
 #   6-col (neuPrint): id, x, y, z, radius, parent  (no type column)
 def _read_swc(file_path):
@@ -38,7 +38,7 @@ def _read_swc(file_path):
     return np.array([]), np.array([]), None
 
 
-# ── voxelization pipeline ─────────────────────────────────────────────────────
+# voxelization pipeline
 
 def parse_swc(file_path):
     """Returns (N, 3) xyz array of skeleton node coordinates."""
@@ -131,10 +131,9 @@ def preprocess_neuron(swc_path, grid_size=64, cache_dir="voxel_cache",
     return voxels
 
 
-# ── synapse-based position feature ────────────────────────────────────────────
-# The 6-dim position vector encodes where in the brain a neuron sends and
-# receives signals — a strong cue for cell type in the laminar optic lobe.
-# Values are z-score normalized using empirical stats from all 29,379 neurons.
+# synapse position feature
+# the 6-dim position vector encodes where in the brain a neuron sends and
+# receives signals. values are z-score normalized across all 29,379 neurons.
 
 _NEUPRINT_POST_SYN_MEAN  = np.array([17922.0, 33887.1, 33564.4], dtype=np.float32)
 _NEUPRINT_POST_SYN_SCALE = np.array([ 5144.7,  8826.7,  3919.1], dtype=np.float32)

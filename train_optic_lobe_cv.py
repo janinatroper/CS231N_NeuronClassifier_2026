@@ -24,13 +24,10 @@ import torch.nn as nn
 import torch.optim as optim
 import matplotlib
 matplotlib.use('Agg')
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.metrics import (f1_score, balanced_accuracy_score, accuracy_score,
-                              precision_score, recall_score, classification_report,
-                              confusion_matrix, roc_auc_score)
+                              classification_report, confusion_matrix)
 from sklearn.preprocessing import label_binarize
 from torch.utils.data import DataLoader
 from tqdm import tqdm
@@ -38,7 +35,11 @@ from tqdm import tqdm
 from dataset_optic_lobe import OpticLobeDataset, DATASET_CONFIGS
 from model import Neuron3DCNN as ShapeOnlyModel
 from model_pos import Neuron3DCNN as ShapePosModel
-from preprocessing import GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE
+from preprocessing import GLOBAL_SPAN_NEUPRINT
+from utils.metrics import compute_metrics, bootstrap_ci
+from utils.plots   import (save_confusion_matrix, save_per_class_f1,
+                            save_delta_f1_plot, save_cv_plot,
+                            save_shuffle_comparison_plot)
 
 
 # Position-only MLP
@@ -126,267 +127,6 @@ def run_epoch(model, loader, criterion, optimizer, device, model_type, train=Tru
     return total_loss / len(loader), f1, bal, np.array(preds_all), np.array(targets_all), np.array(probs_all)
 
 
-def compute_metrics(targets, preds, probs, class_names):
-    """Full metric suite including AUC-ROC."""
-    n_classes   = len(class_names)
-    targets_bin = label_binarize(targets, classes=list(range(n_classes)))
-    try:
-        auc_macro = roc_auc_score(targets_bin, probs, average='macro', multi_class='ovr')
-    except ValueError:
-        auc_macro = float('nan')
-    try:
-        auc_micro = roc_auc_score(targets_bin, probs, average='micro', multi_class='ovr')
-    except ValueError:
-        auc_micro = float('nan')
-    return {
-        'acc':           accuracy_score(targets, preds),
-        'bal_acc':       balanced_accuracy_score(targets, preds),
-        'macro_f1':      f1_score(targets, preds, average='macro',    zero_division=0),
-        'weighted_f1':   f1_score(targets, preds, average='weighted', zero_division=0),
-        'macro_p':       precision_score(targets, preds, average='macro', zero_division=0),
-        'macro_r':       recall_score(targets,    preds, average='macro', zero_division=0),
-        'auc_roc':       auc_macro,
-        'auc_roc_micro': auc_micro,
-        'report':       classification_report(targets, preds,
-                                              labels=list(range(n_classes)),
-                                              target_names=class_names,
-                                              zero_division=0, digits=4),
-        'report_dict':  classification_report(targets, preds,
-                                              labels=list(range(n_classes)),
-                                              target_names=class_names,
-                                              zero_division=0, output_dict=True),
-        'confusion_matrix': confusion_matrix(targets, preds).tolist(),
-    }
-
-
-# Bootstrap CI on test-set metrics
-def bootstrap_ci(targets, preds, probs, class_names, n_boot=1000, ci=95, seed=42):
-    """
-    Resample (targets, preds, probs) with replacement n_boot times.
-    Returns {metric: {mean, ci_low, ci_high}} at the given CI level.
-    """
-    rng      = np.random.default_rng(seed)
-    n        = len(targets)
-    alpha    = (100 - ci) / 2
-    n_cls    = len(class_names)
-    targets  = np.array(targets)
-    preds    = np.array(preds)
-    probs    = np.array(probs)
-
-    boot_metrics = {m: [] for m in
-                    ['macro_f1', 'weighted_f1', 'acc', 'bal_acc', 'auc_roc']}
-
-    for _ in range(n_boot):
-        idx      = rng.integers(0, n, size=n)
-        t_b, p_b, pr_b = targets[idx], preds[idx], probs[idx]
-
-        boot_metrics['macro_f1'].append(
-            f1_score(t_b, p_b, average='macro', zero_division=0))
-        boot_metrics['weighted_f1'].append(
-            f1_score(t_b, p_b, average='weighted', zero_division=0))
-        boot_metrics['acc'].append(accuracy_score(t_b, p_b))
-        boot_metrics['bal_acc'].append(balanced_accuracy_score(t_b, p_b))
-        try:
-            t_bin = label_binarize(t_b, classes=list(range(n_cls)))
-            boot_metrics['auc_roc'].append(
-                roc_auc_score(t_bin, pr_b, average='macro', multi_class='ovr'))
-        except ValueError:
-            boot_metrics['auc_roc'].append(float('nan'))
-
-    result = {}
-    for metric, vals in boot_metrics.items():
-        arr = np.array(vals)
-        result[metric] = {
-            'mean':    float(np.nanmean(arr)),
-            'ci_low':  float(np.nanpercentile(arr, alpha)),
-            'ci_high': float(np.nanpercentile(arr, 100 - alpha)),
-            'ci':      ci,
-            'n_boot':  n_boot,
-        }
-    return result
-
-###### PLOTS #########
-
-# Confusion matrix plot
-def save_confusion_matrix(targets, preds, class_names, save_path, title=""):
-    cm      = confusion_matrix(targets, preds, labels=list(range(len(class_names))))
-    cm_norm = cm.astype(float) / np.maximum(cm.sum(axis=1, keepdims=True), 1) * 100
-    n       = len(class_names)
-    fig_sz  = max(12, n * 0.45)
-    fig, ax = plt.subplots(figsize=(fig_sz, fig_sz * 0.85))
-    im = ax.imshow(cm_norm, interpolation='nearest', cmap='Blues', vmin=0, vmax=100)
-    plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label='% of true class')
-    ax.set_xticks(range(n)); ax.set_yticks(range(n))
-    ax.set_xticklabels(class_names, rotation=90, fontsize=8)
-    ax.set_yticklabels(class_names, fontsize=8)
-    ax.set_xlabel('Predicted', fontsize=11); ax.set_ylabel('True', fontsize=11)
-    if title:
-        ax.set_title(title, fontsize=11)
-    for i in range(n):
-        for j in range(n):
-            if cm[i, j] > 0:
-                ax.text(j, i, str(cm[i, j]), ha='center', va='center', fontsize=6,
-                        color='white' if cm_norm[i, j] > 50 else 'black')
-    plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
-    plt.close()
-
-
-# Per-class F1 plots
-
-def save_per_class_f1(report_dict, class_names, train_counts, out_dir, model_type):
-    skips = {'accuracy', 'macro avg', 'weighted avg'}
-    classes  = [c for c in class_names if c not in skips and c in report_dict]
-    f1s      = np.array([report_dict[c]['f1-score'] for c in classes])
-    counts   = np.array([train_counts.get(c, 0)     for c in classes])
-
-    order    = np.argsort(f1s)
-    classes  = [classes[i] for i in order]
-    f1s      = f1s[order]
-    counts   = counts[order]
-
-    # Plot 1: sorted bar chart of per-class F1
-    fig, ax = plt.subplots(figsize=(14, max(6, len(classes) * 0.28)))
-    y = np.arange(len(classes))
-    ax.barh(y, f1s, color='steelblue', alpha=0.8)
-    ax.axvline(np.mean(f1s), color='tomato', linestyle='--', linewidth=1.2,
-               label=f'Mean F1 = {np.mean(f1s):.3f}')
-    ax.set_yticks(y); ax.set_yticklabels(classes, fontsize=7)
-    ax.set_xlabel('F1 Score'); ax.set_xlim(0, 1.05)
-    ax.set_title(f'{model_type} — Per-Class F1 (Test Set, sorted)', fontsize=11)
-    ax.legend(); ax.grid(True, alpha=0.2, axis='x')
-    plt.tight_layout()
-    path1 = os.path.join(out_dir, f'{model_type}_per_class_f1.png')
-    plt.savefig(path1, dpi=150, bbox_inches='tight')
-    plt.close()
-    print(f"  Per-class F1      : {path1}")
-
-    # Plot 2: same bars colored by training sample count
-    norm    = plt.Normalize(vmin=counts.min(), vmax=counts.max())
-    cmap    = plt.cm.YlOrRd
-    colors  = cmap(norm(counts))
-
-    fig, ax = plt.subplots(figsize=(14, max(6, len(classes) * 0.28)))
-    bars = ax.barh(y, f1s, color=colors, alpha=0.9)
-    ax.axvline(np.mean(f1s), color='black', linestyle='--', linewidth=1.2,
-               label=f'Mean F1 = {np.mean(f1s):.3f}')
-    sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
-    sm.set_array([])
-    plt.colorbar(sm, ax=ax, label='Training samples per class')
-    ax.set_yticks(y); ax.set_yticklabels(classes, fontsize=7)
-    ax.set_xlabel('F1 Score'); ax.set_xlim(0, 1.05)
-    ax.set_title(f'{model_type} — Per-Class F1 Colored by Training Count', fontsize=11)
-    ax.legend(); ax.grid(True, alpha=0.2, axis='x')
-    plt.tight_layout()
-    path2 = os.path.join(out_dir, f'{model_type}_per_class_f1_by_count.png')
-    plt.savefig(path2, dpi=150, bbox_inches='tight')
-    plt.close()
-    print(f"  F1 by train count : {path2}")
-
-
-# Delta F1 plot: shape+pos vs shape_onlY
-def save_delta_f1_plot(report_dict_shape, report_dict_pos, out_dir):
-    """
-    Horizontal bar chart of F1(shape+pos) - F1(shape_only) per class.
-    Positive = position helps, negative = position hurts.
-    Saved to {out_dir}/delta_f1.png.
-    """
-    skip = {'accuracy', 'macro avg', 'weighted avg', 'micro avg', 'samples avg'}
-    f1_shape = {k: v['f1-score'] for k, v in report_dict_shape.items()
-                if k not in skip and isinstance(v, dict)}
-    f1_pos   = {k: v['f1-score'] for k, v in report_dict_pos.items()
-                if k not in skip and isinstance(v, dict)}
-
-    common = sorted(set(f1_shape) & set(f1_pos))
-    if not common:
-        print("  [delta F1] No common classes found — skipping plot.")
-        return
-
-    deltas     = {c: f1_pos[c] - f1_shape[c] for c in common}
-    sorted_cls = sorted(deltas, key=lambda c: deltas[c])
-    delta_vals = [deltas[c] for c in sorted_cls]
-
-    n     = len(sorted_cls)
-    fig_h = max(8, n * 0.32)
-    fig, ax = plt.subplots(figsize=(10, fig_h))
-
-    colors = ['#d73027' if d < 0 else '#4393c3' if d < 0.05
-              else '#2166ac' for d in delta_vals]
-    bars = ax.barh(range(n), delta_vals, color=colors, edgecolor='white',
-                   linewidth=0.4, height=0.75)
-
-    for i, (bar, val) in enumerate(zip(bars, delta_vals)):
-        x_pos = val + (0.002 if val >= 0 else -0.002)
-        ha    = 'left' if val >= 0 else 'right'
-        ax.text(x_pos, i, f'{val:+.3f}', va='center', ha=ha,
-                fontsize=7.5, color='#222222')
-
-    ax.set_yticks(range(n))
-    ax.set_yticklabels(sorted_cls, fontsize=9)
-    ax.axvline(0, color='black', linewidth=0.8, linestyle='-')
-    ax.set_xlabel('Delta F1  (shape+position - shape only)', fontsize=12)
-    ax.set_title('Per-class F1 improvement from adding synapse position\n'
-                 'shape+pos vs shape only  |  neuPrint optic lobe',
-                 fontsize=12, fontweight='bold', pad=12)
-    ax.grid(axis='x', alpha=0.3, linestyle='--')
-    ax.set_xlim(min(delta_vals) - 0.08, max(delta_vals) + 0.08)
-
-    pos_patch = mpatches.Patch(color='#2166ac', label='position helps (large)')
-    sml_patch = mpatches.Patch(color='#4393c3', label='position helps (small)')
-    neg_patch = mpatches.Patch(color='#d73027', label='position hurts')
-    ax.legend(handles=[pos_patch, sml_patch, neg_patch],
-              loc='lower right', fontsize=9, framealpha=0.8)
-
-    n_pos  = sum(1 for d in delta_vals if d > 0)
-    n_neg  = sum(1 for d in delta_vals if d < 0)
-    mean_d = np.mean(delta_vals)
-    ax.text(0.01, 0.99,
-            f'{n_pos}/{n} types improved  |  {n_neg}/{n} hurt  |  mean delta {mean_d:+.3f}',
-            transform=ax.transAxes, va='top', ha='left', fontsize=9, color='#444444',
-            bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8))
-
-    plt.tight_layout()
-    out_path = os.path.join(out_dir, 'delta_f1.png')
-    plt.savefig(out_path, dpi=180, bbox_inches='tight')
-    plt.close()
-    print(f"  Delta F1 plot     : {out_path}")
-
-    print(f"\n  Top 10 types where position helps most:")
-    for c in reversed(sorted_cls[-10:]):
-        print(f"    {c:<20s}  {f1_shape[c]:.3f} -> {f1_pos[c]:.3f}  (delta {deltas[c]:+.3f})")
-    losers = [c for c in sorted_cls[:5] if deltas[c] < 0]
-    if losers:
-        print(f"  Types where position hurts:")
-        for c in losers:
-            print(f"    {c:<20s}  {f1_shape[c]:.3f} -> {f1_pos[c]:.3f}  (delta {deltas[c]:+.3f})")
-
-
-# CV summary plot
-def save_cv_plot(all_fold_metrics, model_type, out_dir):
-    metrics_to_plot = ['macro_f1', 'acc', 'bal_acc', 'auc_roc']
-    n_folds = len(all_fold_metrics)
-    folds   = range(1, n_folds + 1)
-
-    fig, axes = plt.subplots(2, 2, figsize=(11, 8))
-    fig.suptitle(f'5-Fold CV Results — {model_type}', fontsize=13, fontweight='bold')
-    colors = ['steelblue', 'mediumseagreen', 'mediumpurple', 'tomato']
-
-    for ax, metric, color in zip(axes.flat, metrics_to_plot, colors):
-        vals = [all_fold_metrics[k][metric] for k in range(n_folds)]
-        mean, std = np.mean(vals), np.std(vals)
-        ax.plot(folds, vals, marker='o', color=color, linewidth=2)
-        ax.axhline(mean, color=color, linestyle='--', alpha=0.6,
-                   label=f'mean {mean:.4f} +/- {std:.4f}')
-        ax.fill_between(folds, mean - std, mean + std, color=color, alpha=0.1)
-        ax.set_title(metric.replace('_', ' ').title())
-        ax.set_xlabel('Fold'); ax.set_xticks(list(folds))
-        ax.set_ylim(0, 1); ax.legend(fontsize=8); ax.grid(True, alpha=0.3)
-
-    plt.tight_layout()
-    path = os.path.join(out_dir, f'{model_type}_cv_plot.png')
-    plt.savefig(path, dpi=150, bbox_inches='tight')
-    plt.close()
-    print(f"  CV plot: {path}")
 
 
 # Train one fold 
