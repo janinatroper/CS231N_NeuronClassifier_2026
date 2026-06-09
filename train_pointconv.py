@@ -23,7 +23,7 @@ from tqdm import tqdm
 
 from data.hf_neuprint_dataset import _build_dataframe, _download_dataset
 from models.pointconv import PointConvClassifier
-from preprocessing import GLOBAL_SPAN_NEUPRINT, _read_swc
+from data.preprocessing import GLOBAL_SPAN_NEUPRINT, _read_swc
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +237,7 @@ def _setup(cache_dir, token, synapse_csv, output_dir):
 
     position_encoder = None
     if synapse_csv and os.path.exists(synapse_csv):
-        from position_utils import PositionEncoder
+        from utils.position_utils import PositionEncoder
         position_encoder = PositionEncoder(synapse_csv, dataset="neuprint")
         print(f"[PointConv] Position encoding: enabled ({synapse_csv})")
     else:

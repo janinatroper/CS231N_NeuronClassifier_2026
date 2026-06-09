@@ -33,12 +33,12 @@ image = (
         "huggingface_hub",
         "wandb",
     )
-    .add_local_file("train_pointconv.py",          "/root/src/train_pointconv.py")
-    .add_local_file("preprocessing.py",            "/root/src/preprocessing.py")
-    .add_local_file("data/hf_neuprint_dataset.py", "/root/src/data/hf_neuprint_dataset.py")
-    .add_local_file("models/pointconv.py",         "/root/src/models/pointconv.py")
-    .add_local_file("position_utils.py",           "/root/src/position_utils.py")
-    .add_local_file("neuprint_synapse_positions.csv", "/root/src/neuprint_synapse_positions.csv")
+    .add_local_file("train_pointconv.py",                "/root/src/train_pointconv.py")
+    .add_local_file("data/preprocessing.py",             "/root/src/data/preprocessing.py")
+    .add_local_file("data/hf_neuprint_dataset.py",       "/root/src/data/hf_neuprint_dataset.py")
+    .add_local_file("models/pointconv.py",               "/root/src/models/pointconv.py")
+    .add_local_file("utils/position_utils.py",           "/root/src/utils/position_utils.py")
+    .add_local_file("neuprint_synapse_positions.csv",     "/root/src/neuprint_synapse_positions.csv")
 )
 
 # ---------------------------------------------------------------------------

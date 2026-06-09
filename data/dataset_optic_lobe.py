@@ -18,9 +18,9 @@ from torch.utils.data import Dataset, DataLoader
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from preprocessing import (preprocess_neuron, extract_soma_position, extract_terminal_position,
-                           extract_synapse_position,
-                           GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE)
+from data.preprocessing import (preprocess_neuron, extract_soma_position, extract_terminal_position,
+                                extract_synapse_position,
+                                GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE)
 from config import (NEUPRINT_SKEL_DIR, NEUPRINT_CACHE_DIR,
                     FLYWIRE_SKEL_DIR,  FLYWIRE_CACHE_DIR)
 

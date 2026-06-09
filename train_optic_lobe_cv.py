@@ -35,10 +35,10 @@ from sklearn.preprocessing import label_binarize
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from dataset_optic_lobe import OpticLobeDataset, DATASET_CONFIGS
-from model import Neuron3DCNN as ShapeOnlyModel
-from model_pos import Neuron3DCNN as ShapePosModel
-from preprocessing import GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE
+from data.dataset_optic_lobe import OpticLobeDataset, DATASET_CONFIGS
+from models.cnn import Neuron3DCNN as ShapeOnlyModel
+from models.cnn_pos import Neuron3DCNN as ShapePosModel
+from data.preprocessing import GLOBAL_SPAN_NEUPRINT, GLOBAL_SPAN_FLYWIRE
 
 
 # ── Position-only MLP ─────────────────────────────────────────────────────────

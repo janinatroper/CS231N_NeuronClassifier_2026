@@ -35,9 +35,9 @@ from sklearn.metrics import (f1_score, balanced_accuracy_score, accuracy_score,
                               classification_report, confusion_matrix)
 from tqdm import tqdm
 
-from dataset_optic_lobe import prepare_optic_lobe_data
-from model import Neuron3DCNN as ShapeOnlyModel
-from model_pos import Neuron3DCNN as ShapePosModel
+from data.dataset_optic_lobe import prepare_optic_lobe_data
+from models.cnn import Neuron3DCNN as ShapeOnlyModel
+from models.cnn_pos import Neuron3DCNN as ShapePosModel
 
 
 # ── Position-only baseline ────────────────────────────────────────────────────

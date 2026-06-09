@@ -9,6 +9,8 @@ Usage:
 
 import argparse
 import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import matplotlib.pyplot as plt
 import torch
@@ -113,7 +115,7 @@ def evaluate(
     position_encoder = None
     if position_encoded or force_pos:
         if synapse_csv and os.path.exists(synapse_csv):
-            from position_utils import PositionEncoder
+            from utils.position_utils import PositionEncoder
             position_encoder = PositionEncoder(synapse_csv, dataset="neuprint")
         else:
             print(f"[WARN] Positional encoding requested but synapse CSV not found "
