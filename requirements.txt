@@ -1,0 +1,6 @@
+modal
+numpy
+pandas
+torch
+scikit-learn
+tqdm

@@ -1,0 +1,29 @@
+venv/
+.venv/
+__pycache__/
+**/__pycache__/
+
+# data
+neuPrint_optic_lobe_data/
+neuprint_optic_lobe_neurons.csv
+neuprint_synapse_positions.csv
+
+# model artifacts
+*.pt
+*.pth
+*.pkl
+checkpoints/
+
+# outputs
+tree_limit*/
+smoke_tree*/
+logs*/
+outputs/
+
+# archives
+*.zip
+*.tar.gz
+
+# editor/system
+.vscode/
+.DS_Store
